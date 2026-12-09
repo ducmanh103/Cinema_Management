@@ -21,12 +21,18 @@ namespace CinemaManagement.Controllers
         private readonly CinemaDbContext _dbContext;
         private readonly IConfiguration _configuration;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly ILogger<ChatBotController> _logger;
 
-        public ChatBotController(CinemaDbContext dbContext, IConfiguration configuration, IHttpClientFactory httpClientFactory)
+        public ChatBotController(
+            CinemaDbContext dbContext,
+            IConfiguration configuration,
+            IHttpClientFactory httpClientFactory,
+            ILogger<ChatBotController> logger)
         {
             _dbContext = dbContext;
             _configuration = configuration;
             _httpClientFactory = httpClientFactory;
+            _logger = logger;
         }
 
         // DTOs cho request/response của frontend
@@ -169,6 +175,10 @@ namespace CinemaManagement.Controllers
                 .ToList();
 
             var apiKey = _configuration["Gemini:ApiKey"];
+            if (string.IsNullOrWhiteSpace(apiKey))
+                apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+            if (string.IsNullOrWhiteSpace(apiKey))
+                apiKey = Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
 
             List<MovieAttachmentDto>? movies = null;
             List<ShowtimeAttachmentDto>? showtimes = null;
@@ -377,8 +387,12 @@ namespace CinemaManagement.Controllers
                     }
                     catch (Exception geminiEx)
                     {
-                        Console.WriteLine($"Gemini API Fallback: {geminiEx.Message}");
+                        _logger.LogWarning(geminiEx, "Gemini/Gemma API fallback to offline mode.");
                     }
+                }
+                else
+                {
+                    _logger.LogWarning("ChatBot chạy chế độ offline vì chưa cấu hình Gemini:ApiKey / GEMINI_API_KEY (hoặc vẫn là giá trị mẫu YOUR_...).");
                 }
 
                 // Chế độ Offline (Fallback): Xử lý bằng từ khóa & truy vấn Db cục bộ
@@ -393,8 +407,7 @@ namespace CinemaManagement.Controllers
             }
             catch (Exception ex)
             {
-                // Ghi log lỗi nếu cần và trả về fallback
-                Console.WriteLine($"ChatBot Error: {ex.Message}");
+                _logger.LogError(ex, "ChatBot Error while processing message.");
                 var contextData = await GetCinemaContextAsync();
                 
                 var fallbackResponse = ProcessOfflineQuery(request.Message, contextData, userFullName, isLoggedIn, movies, showtimes);
@@ -459,7 +472,9 @@ namespace CinemaManagement.Controllers
                 modelName = Environment.GetEnvironmentVariable("GEMINI_MODEL");
             if (string.IsNullOrWhiteSpace(modelName))
                 modelName = "gemma-4-31b-it";
-            var url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelName.Trim()}:generateContent";
+            var effectiveModel = modelName.Trim();
+            var primaryUrl = $"https://generativelanguage.googleapis.com/v1beta/models/{effectiveModel}:generateContent";
+            var vertexExpressUrl = $"https://aiplatform.googleapis.com/v1/publishers/google/models/{effectiveModel}:generateContent";
 
             // Xây dựng System Instruction chứa nguyên tắc bảo mật cốt lõi và dữ liệu ngữ cảnh
             var systemInstruction = new StringBuilder();
@@ -574,7 +589,7 @@ namespace CinemaManagement.Controllers
             var generationConfigObj = new
             {
                 temperature = 0.5,
-                maxOutputTokens = 2048
+                maxOutputTokens = 4096
             };
             var safetySettingsArr = new[]
             {
@@ -597,10 +612,10 @@ namespace CinemaManagement.Controllers
 
             var httpClient = _httpClientFactory.CreateClient("GeminiApi");
 
-            async Task<(System.Net.HttpStatusCode StatusCode, string Body)> SendGenerateRequestAsync(object body)
+            async Task<(System.Net.HttpStatusCode StatusCode, string Body)> SendGenerateRequestAsync(string endpointUrl, object body)
             {
                 var payload = JsonSerializer.Serialize(body);
-                using var req = new HttpRequestMessage(HttpMethod.Post, url)
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
                 {
                     Content = new StringContent(payload, Encoding.UTF8, "application/json")
                 };
@@ -610,12 +625,7 @@ namespace CinemaManagement.Controllers
                 return (resp.StatusCode, respText);
             }
 
-            var (statusCode, responseBodyText) = await SendGenerateRequestAsync(requestBody);
-
-            // Tự động fallback nếu model không hỗ trợ systemInstruction (HTTP 400 Developer instruction)
-            if (statusCode == System.Net.HttpStatusCode.BadRequest
-                && (responseBodyText.Contains("Developer instruction", StringComparison.OrdinalIgnoreCase)
-                    || responseBodyText.Contains("systemInstruction", StringComparison.OrdinalIgnoreCase)))
+            object BuildMinimalFallbackBody()
             {
                 var fallbackContents = new List<object>();
                 bool injectedSystem = false;
@@ -648,13 +658,37 @@ namespace CinemaManagement.Controllers
                     });
                 }
 
-                var fallbackBody = new
+                return new
                 {
                     contents = fallbackContents,
-                    generationConfig = generationConfigObj,
-                    safetySettings = safetySettingsArr
+                    generationConfig = generationConfigObj
                 };
-                (statusCode, responseBodyText) = await SendGenerateRequestAsync(fallbackBody);
+            }
+
+            async Task<(System.Net.HttpStatusCode StatusCode, string Body)> ExecuteEndpointWithFallbackAsync(string endpointUrl)
+            {
+                var (code, body) = await SendGenerateRequestAsync(endpointUrl, requestBody);
+                if (code == System.Net.HttpStatusCode.BadRequest
+                    && (body.Contains("Developer instruction", StringComparison.OrdinalIgnoreCase)
+                        || body.Contains("systemInstruction", StringComparison.OrdinalIgnoreCase)
+                        || body.Contains("safetySettings", StringComparison.OrdinalIgnoreCase)))
+                {
+                    _logger.LogWarning("Model {Model} từ chối systemInstruction/safetySettings (HTTP 400), thử lại với payload tối giản.", effectiveModel);
+                    (code, body) = await SendGenerateRequestAsync(endpointUrl, BuildMinimalFallbackBody());
+                }
+                return (code, body);
+            }
+
+            _logger.LogInformation("ChatBot đang gọi model {Model} qua Gemini API.", effectiveModel);
+            var (statusCode, responseBodyText) = await ExecuteEndpointWithFallbackAsync(primaryUrl);
+
+            if ((statusCode == System.Net.HttpStatusCode.BadRequest
+                 || statusCode == System.Net.HttpStatusCode.Unauthorized
+                 || statusCode == System.Net.HttpStatusCode.Forbidden)
+                && apiKey.StartsWith("AQ.", StringComparison.Ordinal))
+            {
+                _logger.LogWarning("Endpoint chính trả về HTTP {StatusCode} cho key dạng AQ., thử lại qua Vertex AI Express Mode.", statusCode);
+                (statusCode, responseBodyText) = await ExecuteEndpointWithFallbackAsync(vertexExpressUrl);
             }
 
             if ((int)statusCode >= 200 && (int)statusCode < 300)
@@ -690,6 +724,8 @@ namespace CinemaManagement.Controllers
                     var rawResponse = nonThoughtTexts.Count > 0
                         ? string.Concat(nonThoughtTexts)
                         : (lastText ?? string.Empty);
+
+                    _logger.LogInformation("ChatBot nhận phản hồi online thành công từ {Model}.", effectiveModel);
 
                     // Lọc và loại bỏ các thẻ script/iframe nếu mô hình vô tình sinh ra
                     var safeResponse = System.Text.RegularExpressions.Regex.Replace(

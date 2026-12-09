@@ -38,7 +38,7 @@ namespace CinemaManagement.Controllers
         private readonly ISecurityAlertService _securityAlert;
         private readonly IConfiguration _config;
         private readonly IMemoryCache _cache;
-        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IRecaptchaService _recaptchaService;
         private readonly IPiiEncryptionService _piiService;
 
         public AccountController(
@@ -48,7 +48,7 @@ namespace CinemaManagement.Controllers
             ISecurityAlertService securityAlert,
             IConfiguration config,
             IMemoryCache cache,
-            IHttpClientFactory httpClientFactory,
+            IRecaptchaService recaptchaService,
             IPiiEncryptionService piiService)
         {
             _context = context;
@@ -57,7 +57,7 @@ namespace CinemaManagement.Controllers
             _securityAlert = securityAlert;
             _config = config;
             _cache = cache;
-            _httpClientFactory = httpClientFactory;
+            _recaptchaService = recaptchaService;
             _piiService = piiService;
         }
 
@@ -74,6 +74,7 @@ namespace CinemaManagement.Controllers
             }
 
             ViewBag.ReturnUrl = returnUrl;
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
             return View();
         }
 
@@ -83,6 +84,17 @@ namespace CinemaManagement.Controllers
         public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
         {
             ViewBag.ReturnUrl = returnUrl;
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
+
+            var (recaptchaValid, recaptchaError) = await _recaptchaService.VerifyAsync(
+                Request.Form["g-recaptcha-response"].ToString(),
+                HttpContext.Connection.RemoteIpAddress?.ToString());
+            if (!recaptchaValid)
+            {
+                ModelState.AddModelError("", recaptchaError!);
+                return View(model);
+            }
+
             if (!ModelState.IsValid) return View(model);
 
             var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -579,7 +591,7 @@ namespace CinemaManagement.Controllers
         [HttpGet]
         public IActionResult Register()
         {
-            ViewBag.RecaptchaSiteKey = GetRecaptchaSiteKey();
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
             return View();
         }
 
@@ -588,9 +600,11 @@ namespace CinemaManagement.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Register(RegisterViewModel model)
         {
-            ViewBag.RecaptchaSiteKey = GetRecaptchaSiteKey();
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
 
-            var (recaptchaValid, recaptchaError) = await VerifyRecaptchaAsync();
+            var (recaptchaValid, recaptchaError) = await _recaptchaService.VerifyAsync(
+                Request.Form["g-recaptcha-response"].ToString(),
+                HttpContext.Connection.RemoteIpAddress?.ToString());
             if (!recaptchaValid)
             {
                 ModelState.AddModelError("", recaptchaError!);
@@ -1332,70 +1346,6 @@ namespace CinemaManagement.Controllers
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 principal,
                 new AuthenticationProperties { IsPersistent = isPersistent });
-        }
-
-        private string? GetRecaptchaSiteKey()
-        {
-            var val = _config["Recaptcha:SiteKey"];
-            if (string.IsNullOrWhiteSpace(val))
-                val = Environment.GetEnvironmentVariable("RECAPTCHA_SITE_KEY");
-            return string.IsNullOrWhiteSpace(val) ? null : val.Trim();
-        }
-
-        private string? GetRecaptchaSecretKey()
-        {
-            var val = _config["Recaptcha:SecretKey"];
-            if (string.IsNullOrWhiteSpace(val))
-                val = Environment.GetEnvironmentVariable("RECAPTCHA_SECRET_KEY");
-            return string.IsNullOrWhiteSpace(val) ? null : val.Trim();
-        }
-
-        private async Task<(bool IsValid, string? ErrorMessage)> VerifyRecaptchaAsync()
-        {
-            var siteKey = GetRecaptchaSiteKey();
-            var secretKey = GetRecaptchaSecretKey();
-
-            if (string.IsNullOrEmpty(siteKey) || string.IsNullOrEmpty(secretKey))
-            {
-                return (false, "Hệ thống chưa cấu hình Google reCAPTCHA (thiếu RECAPTCHA_SITE_KEY / RECAPTCHA_SECRET_KEY).");
-            }
-
-            var recaptchaResponse = Request.Form["g-recaptcha-response"].ToString();
-            if (string.IsNullOrWhiteSpace(recaptchaResponse))
-            {
-                return (false, "Vui lòng tích chọn xác nhận 'Tôi không phải là người máy' (Google reCAPTCHA).");
-            }
-
-            try
-            {
-                var client = _httpClientFactory.CreateClient("GoogleRecaptcha");
-                var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
-                var formContent = new FormUrlEncodedContent(new Dictionary<string, string>
-                {
-                    ["secret"] = secretKey,
-                    ["response"] = recaptchaResponse,
-                    ["remoteip"] = ip
-                });
-
-                var response = await client.PostAsync("https://www.google.com/recaptcha/api/siteverify", formContent);
-                if (!response.IsSuccessStatusCode)
-                {
-                    return (false, "Không thể kết nối tới dịch vụ xác thực Google reCAPTCHA. Vui lòng thử lại.");
-                }
-
-                await using var stream = await response.Content.ReadAsStreamAsync();
-                using var doc = await JsonDocument.ParseAsync(stream);
-                if (doc.RootElement.TryGetProperty("success", out var successProp) && successProp.GetBoolean())
-                {
-                    return (true, null);
-                }
-
-                return (false, "Xác thực Google reCAPTCHA không hợp lệ hoặc đã hết hạn. Vui lòng tích chọn lại.");
-            }
-            catch
-            {
-                return (false, "Lỗi xác thực Google reCAPTCHA. Vui lòng thử lại.");
-            }
         }
 
         private string? GetSafeRedirectUrl(string? url)

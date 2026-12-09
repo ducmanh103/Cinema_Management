@@ -132,6 +132,13 @@
                         </div>
                     </div>
 
+                    @if (!string.IsNullOrEmpty(ViewBag.RecaptchaSiteKey as string))
+                    {
+                        <div class="mb-3" style="overflow-x:auto;">
+                            <div class="g-recaptcha" data-sitekey="@ViewBag.RecaptchaSiteKey" data-theme="dark"></div>
+                        </div>
+                    }
+
                     <button type="submit" class="ch-auth-btn-primary">
                         <i class="bi bi-box-arrow-in-right"></i>
                         <span>Đăng nhập</span>
@@ -168,6 +175,10 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    @if (!string.IsNullOrEmpty(ViewBag.RecaptchaSiteKey as string))
+    {
+        <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+    }
     <script>
         window.addEventListener('pageshow', function (e) {
             if (e.persisted) window.location.reload();

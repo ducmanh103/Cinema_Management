@@ -31,12 +31,78 @@ Log.Logger = new LoggerConfiguration()
         fileSizeLimitBytes: 25_000_000)
     .CreateLogger();
 
+static void LoadDotEnvIfPresent(string filePath)
+{
+    if (!File.Exists(filePath)) return;
+
+    var keyMapping = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["GEMINI_API_KEY"] = "Gemini__ApiKey",
+        ["GEMINI_MODEL"] = "Gemini__Model",
+        ["VNPAY_TMN_CODE"] = "VnPay__TmnCode",
+        ["VNPAY_HASH_SECRET"] = "VnPay__HashSecret",
+        ["GOOGLE_CLIENT_ID"] = "Authentication__Google__ClientId",
+        ["GOOGLE_CLIENT_SECRET"] = "Authentication__Google__ClientSecret",
+        ["SMTP_HOST"] = "Smtp__Host",
+        ["SMTP_PORT"] = "Smtp__Port",
+        ["SMTP_USER"] = "Smtp__Username",
+        ["SMTP_PASS"] = "Smtp__Password",
+        ["SMTP_FROM"] = "Smtp__FromEmail",
+        ["TELEGRAM_BOT_TOKEN"] = "Telegram__BotToken",
+        ["TELEGRAM_ALERT_CHAT_ID"] = "Telegram__ChatId",
+        ["RECAPTCHA_SITE_KEY"] = "Recaptcha__SiteKey",
+        ["RECAPTCHA_SECRET_KEY"] = "Recaptcha__SecretKey",
+        ["QR_HMAC_SECRET"] = "Security__QrSecret",
+        ["PII_MASTER_KEY"] = "Security__PiiMasterKey"
+    };
+
+    foreach (var rawLine in File.ReadAllLines(filePath))
+    {
+        var line = rawLine.Trim();
+        if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
+
+        int eqIdx = line.IndexOf('=');
+        if (eqIdx <= 0) continue;
+
+        var key = line[..eqIdx].Trim();
+        var value = line[(eqIdx + 1)..].Trim();
+        if ((value.StartsWith('"') && value.EndsWith('"') && value.Length >= 2)
+            || (value.StartsWith('\'') && value.EndsWith('\'') && value.Length >= 2))
+        {
+            value = value[1..^1].Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(value) || value.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+            continue;
+
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(key)))
+        {
+            Environment.SetEnvironmentVariable(key, value);
+        }
+
+        if (keyMapping.TryGetValue(key, out var mappedKey)
+            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(mappedKey)))
+        {
+            Environment.SetEnvironmentVariable(mappedKey, value);
+        }
+    }
+}
+
 try
 {
+    var currentDir = Directory.GetCurrentDirectory();
+    LoadDotEnvIfPresent(Path.Combine(currentDir, ".env"));
+    LoadDotEnvIfPresent(Path.Combine(currentDir, ".env.prod"));
+
     Log.Information("🎬 CinemaHub starting up (PostgreSQL TIMESTAMPTZ UTC mode)...");
 
     var builder = WebApplication.CreateBuilder(args);
     builder.Host.UseSerilog();
+
+    var startupModel = builder.Configuration["Gemini:Model"] ?? Environment.GetEnvironmentVariable("GEMINI_MODEL") ?? "gemma-4-31b-it";
+    var startupApiKey = builder.Configuration["Gemini:ApiKey"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? Environment.GetEnvironmentVariable("GOOGLE_API_KEY");
+    bool hasGeminiKey = !string.IsNullOrWhiteSpace(startupApiKey) && !startupApiKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase);
+    Log.Information("ChatBot AI config: Model={Model}, ApiKeyConfigured={HasKey}", startupModel.Trim(), hasGeminiKey);
 
     // ================================
     // 1. MVC + API + Swagger + Antiforgery
@@ -88,7 +154,7 @@ try
     // ================================
     builder.Services.AddHttpClient("GeminiApi", client =>
     {
-        client.Timeout = TimeSpan.FromSeconds(25);
+        client.Timeout = TimeSpan.FromSeconds(45);
     });
     builder.Services.AddHttpClient("TelegramBot", client =>
     {
@@ -366,6 +432,7 @@ try
     builder.Services.AddSignalR();
 
     builder.Services.AddSingleton<ILoginAttemptService, LoginAttemptService>();
+    builder.Services.AddSingleton<IRecaptchaService, RecaptchaService>();
     builder.Services.AddSingleton<TelegramSecurityAlertService>();
     builder.Services.AddSingleton<ISecurityAlertService>(sp => sp.GetRequiredService<TelegramSecurityAlertService>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramSecurityAlertService>());

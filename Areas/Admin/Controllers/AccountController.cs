@@ -28,19 +28,22 @@ namespace CinemaManagement.Areas.Admin.Controllers
         private readonly ISecurityAlertService _securityAlert;
         private readonly IEmailService _emailService;
         private readonly IMemoryCache _cache;
+        private readonly IRecaptchaService _recaptchaService;
 
         public AccountController(
             CinemaDbContext context,
             ILoginAttemptService loginAttemptService,
             ISecurityAlertService securityAlert,
             IEmailService emailService,
-            IMemoryCache cache)
+            IMemoryCache cache,
+            IRecaptchaService recaptchaService)
         {
             _context = context;
             _loginAttemptService = loginAttemptService;
             _securityAlert = securityAlert;
             _emailService = emailService;
             _cache = cache;
+            _recaptchaService = recaptchaService;
         }
 
         // GET: /Admin/Account/Login
@@ -57,6 +60,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
             }
 
             ViewBag.ReturnUrl = returnUrl;
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
             return View();
         }
 
@@ -66,6 +70,17 @@ namespace CinemaManagement.Areas.Admin.Controllers
         public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
         {
             ViewBag.ReturnUrl = returnUrl;
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
+
+            var (recaptchaValid, recaptchaError) = await _recaptchaService.VerifyAsync(
+                Request.Form["g-recaptcha-response"].ToString(),
+                HttpContext.Connection.RemoteIpAddress?.ToString());
+            if (!recaptchaValid)
+            {
+                ModelState.AddModelError("", recaptchaError!);
+                return View(model);
+            }
+
             if (!ModelState.IsValid) return View(model);
 
             var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
