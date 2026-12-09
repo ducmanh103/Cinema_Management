@@ -11,7 +11,7 @@
     .pos-seat {
         width: 40px; height: 34px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.18);
         background: rgba(255,255,255,0.06); color: #f8fafc; font-size: 0.7rem; font-weight: 700;
-        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
     }
     .pos-seat.vip { background: rgba(245,185,66,0.15); border-color: #f5b942; color: #f5b942; }
     .pos-seat.couple { background: rgba(236,72,153,0.18); border-color: #ec4899; color: #f9a8d4; }
@@ -19,7 +19,16 @@
     .pos-seat.pending { background: rgba(245,158,11,0.16); border-color: #f59e0b; color: #fbbf24; cursor: not-allowed; }
     .pos-seat.maint { background: rgba(239,68,68,0.12); border-color: #ef4444; color: #f87171; cursor: not-allowed; }
     .pos-seat.selected { background: linear-gradient(135deg,#10b981,#059669) !important; border-color: #fff !important; color: #fff !important; }
-    .pos-aisle { width: 22px; height: 34px; display: inline-block; }
+    .pos-aisle { width: 22px; height: 34px; display: inline-block; flex-shrink: 0; }
+    .pos-matrix-inner { display: inline-block; min-width: fit-content; margin: 0 auto; text-align: left; }
+    #posSeatGrid { -webkit-overflow-scrolling: touch; }
+    @@media (min-width: 992px) {
+        .pos-checkout-sticky { position: sticky; top: 86px; }
+    }
+    @@media (max-width: 575.98px) {
+        .pos-seat { width: 34px; height: 30px; font-size: 0.64rem; }
+        .pos-aisle { width: 14px; height: 30px; }
+    }
 
     /* In cuống vé nhiệt 80mm */
     @@media print {
@@ -52,7 +61,7 @@
     </div>
 
     <form method="get" class="row g-2 align-items-end">
-        <div class="col-md-4">
+        <div class="col-12 col-sm-6 col-md-5">
             <label class="form-label">Cụm rạp</label>
             <select name="theaterId" class="form-select">
                 <option value="">-- Tất cả cụm rạp --</option>
@@ -62,11 +71,11 @@
                 }
             </select>
         </div>
-        <div class="col-md-3">
+        <div class="col-12 col-sm-6 col-md-4">
             <label class="form-label">Ngày chiếu</label>
             <input type="date" name="date" value="@selectedDate.ToString("yyyy-MM-dd")" class="form-control" />
         </div>
-        <div class="col-md-2">
+        <div class="col-12 col-md-3">
             <button type="submit" class="btn btn-primary w-100 fw-semibold">Tải Suất Chiếu</button>
         </div>
     </form>
@@ -105,16 +114,16 @@
                 <div class="row g-2">
                     @foreach (var c in combos)
                     {
-                        <div class="col-md-6">
-                            <div class="p-2 px-3 rounded-3 d-flex align-items-center justify-content-between" style="background:#121620;border:1px solid rgba(255,255,255,0.08);">
-                                <div>
-                                    <div class="text-white fw-semibold small">@c.Name</div>
+                        <div class="col-12 col-sm-6">
+                            <div class="p-2 px-3 rounded-3 d-flex align-items-center justify-content-between gap-2" style="background:#121620;border:1px solid rgba(255,255,255,0.08);">
+                                <div style="min-width:0;">
+                                    <div class="text-white fw-semibold small text-truncate">@c.Name</div>
                                     <div class="text-warning small fw-bold">@c.Price.ToString("N0") ₫</div>
                                 </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0 js-pos-combo-minus" data-id="@c.ComboItemId">-</button>
+                                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary js-pos-combo-minus" style="min-width:34px;min-height:32px;" data-id="@c.ComboItemId">-</button>
                                     <span class="fw-bold text-white small font-monospace pos-combo-qty" data-id="@c.ComboItemId" data-price="@c.Price" data-name="@c.Name">0</span>
-                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-0 js-pos-combo-plus" data-id="@c.ComboItemId">+</button>
+                                    <button type="button" class="btn btn-sm btn-outline-info js-pos-combo-plus" style="min-width:34px;min-height:32px;" data-id="@c.ComboItemId">+</button>
                                 </div>
                             </div>
                         </div>
@@ -126,7 +135,7 @@
 
     <!-- Right: POS Checkout Panel -->
     <div class="col-lg-4">
-        <div class="adm-card">
+        <div class="adm-card pos-checkout-sticky">
             <h6 class="fw-bold text-white mb-3">Xuất Vé Tại Quầy</h6>
             <div class="mb-2 d-flex justify-content-between small">
                 <span class="text-white-50">Ghế đã chọn:</span>
@@ -281,15 +290,15 @@
                     byRow.get(r).push(s);
                 });
 
-                var html = '';
+                var html = '<div class="pos-matrix-inner">';
                 Array.from(byRow.keys()).sort(function (a, b) { return a - b; }).forEach(function (r) {
                     var list = byRow.get(r);
                     var mapCol = new Map();
                     list.forEach(function (s) { mapCol.set(s.colIndex, s); });
                     var rowLbl = list[0].rowLabel || String.fromCharCode(64 + r);
 
-                    html += '<div class="d-flex align-items-center justify-content-center gap-1 mb-1">';
-                    html += '<span class="text-white-50 small fw-bold me-1" style="width:20px;">' + rowLbl + '</span>';
+                    html += '<div class="d-flex align-items-center justify-content-start gap-1 mb-1">';
+                    html += '<span class="text-white-50 small fw-bold me-1 flex-shrink-0" style="width:20px;">' + rowLbl + '</span>';
                     for (var c = 1; c <= maxCol; c++) {
                         var s = mapCol.get(c);
                         if (!s) {
@@ -308,6 +317,7 @@
                     }
                     html += '</div>';
                 });
+                html += '</div>';
 
                 gridEl.innerHTML = html;
                 gridEl.querySelectorAll('.pos-seat:not(:disabled)').forEach(function (btn) {

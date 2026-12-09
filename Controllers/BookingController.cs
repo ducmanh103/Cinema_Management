@@ -51,10 +51,18 @@ namespace CinemaManagement.Controllers
         public async Task<IActionResult> SelectSeat(int? id, int? showtimeId)
         {
             int targetId = id ?? showtimeId ?? 0;
-            if (targetId <= 0) return NotFound();
+            if (targetId <= 0)
+            {
+                TempData["Error"] = "Suất chiếu không tồn tại hoặc đã kết thúc.";
+                return RedirectToAction("Index", "Showtimes");
+            }
 
             var showtime = await _showtimeService.GetShowtimeByIdAsync(targetId);
-            if (showtime == null) return NotFound();
+            if (showtime == null)
+            {
+                TempData["Error"] = "Suất chiếu không tồn tại hoặc đã kết thúc.";
+                return RedirectToAction("Index", "Showtimes");
+            }
 
             int? currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out int uid) ? uid : null;
             var seats = await _showtimeService.GetSeatStatusAsync(targetId, currentUserId);
@@ -87,8 +95,13 @@ namespace CinemaManagement.Controllers
 
             await _ticketService.ReleaseUserPendingTicketsAsync(userId);
             TempData["Success"] = "Đã hủy đơn giữ ghế cũ. Bạn có thể chọn ghế mới ngay.";
-            return RedirectToAction(nameof(SelectSeat), new { id = showtimeId });
+            if (showtimeId > 0)
+                return RedirectToAction(nameof(SelectSeat), new { id = showtimeId });
+            return RedirectToAction(nameof(MyTickets));
         }
+
+        [HttpGet]
+        public IActionResult Confirm() => RedirectToAction(nameof(MyTickets));
 
         // POST: /Booking/Confirm
         [HttpPost]
@@ -98,6 +111,12 @@ namespace CinemaManagement.Controllers
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userIdClaim == null) return Unauthorized();
             int userId = int.Parse(userIdClaim);
+
+            if (dto.ShowtimeId <= 0)
+            {
+                TempData["Error"] = "Suất chiếu không hợp lệ.";
+                return RedirectToAction("Index", "Showtimes");
+            }
 
             if (dto.PaymentMethod == "Cash" && !User.IsInRole("Admin") && !User.IsInRole("Staff"))
             {
@@ -129,6 +148,7 @@ namespace CinemaManagement.Controllers
                 {
                     ShowtimeId = dto.ShowtimeId,
                     SeatIds = dto.ResolveSeatIds(),
+                    Combos = dto.ResolveCombos(),
                     PaymentMethod = dto.PaymentMethod
                 });
                 TempData["Success"] = $"Xuất vé thành công ({posOrder.BookingCode})!";

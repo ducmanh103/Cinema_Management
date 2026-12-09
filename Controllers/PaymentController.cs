@@ -1,42 +1,56 @@
+using CinemaManagement.Data;
 using CinemaManagement.Helpers;
 using CinemaManagement.Models.ViewModels;
 using CinemaManagement.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
 namespace CinemaManagement.Controllers
 {
     [Authorize]
-    [EnableRateLimiting("BookingLimit")]
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public class PaymentController : Controller
     {
         private readonly IVnPayService _vnPayService;
         private readonly ITicketService _ticketService;
         private readonly ISecurityAlertService _securityAlert;
+        private readonly CinemaDbContext _context;
         private readonly ILogger<PaymentController> _logger;
 
         public PaymentController(
             IVnPayService vnPayService,
             ITicketService ticketService,
             ISecurityAlertService securityAlert,
+            CinemaDbContext context,
             ILogger<PaymentController> logger)
         {
             _vnPayService = vnPayService;
             _ticketService = ticketService;
             _securityAlert = securityAlert;
+            _context = context;
             _logger = logger;
         }
 
+        [HttpGet]
+        public IActionResult CreateVnPayUrl() => RedirectToAction("Index", "Showtimes");
+
         [HttpPost]
+        [EnableRateLimiting("BookingLimit")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateVnPayUrl(CheckoutOrderDto dto)
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userIdClaim == null) return Unauthorized();
             int userId = int.Parse(userIdClaim);
+
+            if (dto.ShowtimeId <= 0)
+            {
+                TempData["Error"] = "Suất chiếu không hợp lệ. Vui lòng chọn lại suất chiếu.";
+                return RedirectToAction("Index", "Showtimes");
+            }
 
             try
             {
@@ -64,6 +78,7 @@ namespace CinemaManagement.Controllers
         }
 
         [HttpPost]
+        [EnableRateLimiting("BookingLimit")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateVnPayUrlAjax([FromBody] CheckoutOrderDto dto)
         {
@@ -104,9 +119,14 @@ namespace CinemaManagement.Controllers
         /// <summary>
         /// Tiếp tục thanh toán đơn Pending đang giữ chỗ (không tạo đơn mới, dùng đúng HeldUntil còn lại).
         /// </summary>
+        [HttpGet]
+        public IActionResult ResumePendingPayment() => RedirectToAction("MyTickets", "Booking");
+
         [HttpPost]
+        [EnableRateLimiting("BookingLimit")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ResumePendingPayment()
+        [ActionName("ResumePendingPayment")]
+        public async Task<IActionResult> ResumePendingPaymentPost()
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userIdClaim == null) return Unauthorized();
@@ -141,6 +161,7 @@ namespace CinemaManagement.Controllers
         /// </summary>
         [HttpGet]
         [AllowAnonymous]
+        [DisableRateLimiting]
         public async Task<IActionResult> VnpayReturn()
         {
             var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -152,6 +173,21 @@ namespace CinemaManagement.Controllers
                 TempData["Error"] = "Phản hồi VNPay không hợp lệ.";
                 return View("PaymentFail", response);
             }
+
+            var paymentMeta = await _context.Payments
+                .AsNoTracking()
+                .Where(p => p.PaymentId == paymentId)
+                .Select(p => new
+                {
+                    ShowtimeId = p.BookingOrder != null
+                        ? p.BookingOrder.ShowtimeId
+                        : (p.Ticket != null ? p.Ticket.ShowtimeId : 0),
+                    BookingCode = p.BookingOrder != null ? p.BookingOrder.BookingCode : null
+                })
+                .FirstOrDefaultAsync();
+
+            ViewBag.ShowtimeId = paymentMeta?.ShowtimeId ?? 0;
+            ViewBag.BookingCode = paymentMeta?.BookingCode;
 
             if (!response.IsValidSignature)
             {
@@ -202,6 +238,7 @@ namespace CinemaManagement.Controllers
         /// </summary>
         [HttpGet]
         [AllowAnonymous]
+        [DisableRateLimiting]
         public async Task<IActionResult> VnpayIpn()
         {
             var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";

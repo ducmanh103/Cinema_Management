@@ -113,6 +113,13 @@
         .md-poster-frame { max-width: 300px; margin: 0 auto; }
         .md-spec-bento { grid-template-columns: repeat(2, 1fr); }
     }
+    @@media (max-width: 575.98px) {
+        .md-stage { padding: 28px 0 48px; }
+        .md-container { padding: 0 14px; }
+        .md-poster-frame { max-width: 230px; }
+        .md-spec-bento { gap: 10px; margin: 18px 0; }
+        .md-spec-card { padding: 12px; }
+    }
 </style>
 
 <section class="md-stage">
@@ -296,7 +303,7 @@
 
         @if (canReview)
         {
-            <div class="p-4 rounded-4 mb-4" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);">
+            <div class="p-3 p-sm-4 rounded-4 mb-4" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);">
                 <h5 class="text-white fw-bold mb-3">
                     <i class="bi bi-patch-check-fill text-success me-2"></i>@(myReview != null ? "Cập nhật đánh giá của bạn" : "Viết đánh giá xác thực")
                 </h5>
@@ -358,7 +365,7 @@
                 @foreach (var r in reviews)
                 {
                     var author = !string.IsNullOrWhiteSpace(r.User?.FullName) ? r.User!.FullName : (r.User?.Username ?? "Khán giả CinemaHub");
-                    <div class="p-4 rounded-4 @(r.IsHidden ? "opacity-50" : "")" style="background:rgba(13,19,36,0.8);border:1px solid rgba(255,255,255,0.08);">
+                    <div class="p-3 p-sm-4 rounded-4 @(r.IsHidden ? "opacity-50" : "")" style="background:rgba(13,19,36,0.8);border:1px solid rgba(255,255,255,0.08);">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <strong class="text-white">@author</strong>
@@ -370,7 +377,7 @@
                                     <span class="badge bg-danger bg-opacity-25 text-danger">Đang bị ẩn (Admin)</span>
                                 }
                             </div>
-                            <div class="d-flex align-items-center gap-3">
+                            <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3">
                                 <span class="text-warning">
                                     @for (int i = 1; i <= 5; i++)
                                     {

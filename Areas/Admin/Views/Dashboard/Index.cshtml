@@ -5,7 +5,7 @@
 
 <!-- KPI Row -->
 <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small fw-semibold mb-1">Tổng Kho Phim</div>
@@ -18,7 +18,7 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small fw-semibold mb-1">Vé Đã Phát Hành</div>
@@ -31,7 +31,7 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small fw-semibold mb-1">Thành Viên Đăng Ký</div>
@@ -44,7 +44,7 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small fw-semibold mb-1">Tổng Doanh Thu</div>
@@ -65,7 +65,7 @@
             <h5 class="text-white fw-bold mb-0"><i class="bi bi-receipt-cutoff text-info me-2"></i>Giao Dịch Đặt Vé Gần Nhất</h5>
             <p class="text-white-50 small mb-0">Theo dõi và quản lý các vé vừa được đặt trên toàn hệ thống</p>
         </div>
-        <a asp-controller="Showtimes" asp-action="Index" class="adm-btn-primary text-decoration-none small">
+        <a asp-controller="Showtimes" asp-action="Index" class="adm-btn-primary adm-btn-full-xs text-decoration-none small">
             <i class="bi bi-plus-circle me-1"></i> Tạo Suất Chiếu Mới
         </a>
     </div>
@@ -88,16 +88,16 @@
                 @foreach (var t in recentTickets)
                 {
                     <tr id="ticket-row-@t.TicketId">
-                        <td class="font-monospace fw-bold text-info">#@t.TicketId</td>
+                        <td class="font-monospace fw-bold text-info text-nowrap">#@t.TicketId</td>
                         <td>@t.CustomerName</td>
                         <td class="fw-bold text-white">@t.MovieTitle</td>
-                        <td>
+                        <td class="text-nowrap">
                             <span class="text-info">@t.RoomName</span> •
                             <strong class="text-warning">Ghế @t.SeatNumber</strong>
                         </td>
-                        <td>@t.StartTime.ToString("HH:mm dd/MM/yyyy")</td>
-                        <td class="fw-bold text-warning">@t.Price.ToString("N0") ₫</td>
-                        <td>
+                        <td class="text-nowrap">@t.StartTime.ToString("HH:mm dd/MM/yyyy")</td>
+                        <td class="fw-bold text-warning text-nowrap">@t.Price.ToString("N0") ₫</td>
+                        <td class="text-nowrap">
                             <span class="badge rounded-pill px-3 py-1"
                                   style="background:@(t.Status == "Booked" ? "rgba(16,185,129,0.18)" : "rgba(239,68,68,0.18)");color:@(t.Status == "Booked" ? "#34D399" : "#F87171");">
                                 @t.Status

@@ -25,16 +25,16 @@
             <h5 class="adm-card-title mb-1"><i class="bi bi-qr-code-scan text-warning me-2"></i>Cổng Soát Vé Điện Tử (QR Check-in)</h5>
             <p class="adm-card-sub mb-0">Quét bằng máy quét USB, Camera điện thoại/webcam hoặc nhập mã đơn (VD: <code>CH-261209-XXXXXX</code>)</p>
         </div>
-        <button type="button" id="btnToggleCameraQr" class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-semibold">
+        <button type="button" id="btnToggleCameraQr" class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-semibold adm-btn-full-xs">
             <i class="bi bi-camera-video me-1"></i> Bật Camera Quét QR
         </button>
     </div>
 
     <form method="get" asp-action="Index" id="qrLookupForm" class="row g-2 align-items-center mb-3 mt-2">
-        <div class="col-md-8">
+        <div class="col-12 col-md-8">
             <input type="text" name="code" id="qrCodeInput" value="@scannedCode" autofocus class="form-control" placeholder="Quét chuỗi QR (CH1|...) hoặc nhập mã đơn CH-..." />
         </div>
-        <div class="col-md-4 d-flex gap-2">
+        <div class="col-12 col-md-4 d-flex gap-2">
             <button type="submit" class="adm-btn-primary flex-grow-1 justify-content-center">
                 <i class="bi bi-search"></i> Kiểm Tra Vé
             </button>
@@ -42,8 +42,8 @@
         </div>
     </form>
 
-    <div id="qrCameraWrap" class="d-none mb-3">
-        <div id="qrCameraReader" style="max-width:360px;border-radius:14px;overflow:hidden;border:1px solid rgba(245,158,11,0.4);"></div>
+    <div id="qrCameraWrap" class="d-none mb-3 text-center">
+        <div id="qrCameraReader" style="width:100%;max-width:360px;margin:0 auto;border-radius:14px;overflow:hidden;border:1px solid rgba(245,158,11,0.4);"></div>
         <div id="qrCameraMsg" class="small text-warning mt-1"></div>
     </div>
 
@@ -64,7 +64,7 @@
         <div class="p-3 rounded-4 mt-3" style="background:#121620;border:1px solid @(canCheckIn ? "#10b981" : "#f59e0b");">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
                 <div>
-                    <div class="d-flex align-items-center gap-2 mb-1">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                         <span class="badge bg-info text-dark font-monospace">@scannedOrder.BookingCode</span>
                         <span class="badge @(scannedOrder.Status == "Completed" ? "bg-success" : "bg-danger")">@scannedOrder.Status</span>
                         <span class="badge bg-warning text-dark fw-bold">Tuổi: @(scannedOrder.Showtime?.Movie?.AgeRating ?? "P")</span>
@@ -92,10 +92,10 @@
 
                 @if (canCheckIn)
                 {
-                    <form asp-action="ConfirmEntry" method="post" class="m-0">
+                    <form asp-action="ConfirmEntry" method="post" class="m-0 w-100 w-sm-auto">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="bookingOrderId" value="@scannedOrder.BookingOrderId" />
-                        <button type="submit" class="btn btn-success fw-bold px-4 py-2 rounded-3">
+                        <button type="submit" class="btn btn-success fw-bold px-4 py-2 rounded-3 adm-btn-full-xs">
                             <i class="bi bi-check2-circle me-1"></i> Xác Nhận Vào Rạp
                         </button>
                     </form>
@@ -109,7 +109,7 @@
 <div class="adm-card">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h5 class="adm-card-title mb-0"><i class="bi bi-receipt-cutoff text-info me-2"></i>Danh Sách Đơn Đặt Vé (50 đơn gần nhất)</h5>
-        <div class="d-flex flex-wrap gap-1">
+        <div class="adm-pill-scroll">
             @foreach (var st in new[] { "All", "Completed", "Pending", "NeedsRefund", "Cancelled", "Expired" })
             {
                 <a asp-action="Index" asp-route-statusFilter="@st"

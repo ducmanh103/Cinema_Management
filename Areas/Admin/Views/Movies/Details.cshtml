@@ -8,7 +8,7 @@
     <!-- HEADER WITH BANNER IF AVAILABLE -->
     @if (!string.IsNullOrWhiteSpace(Model.BannerUrl))
     {
-        <div class="w-100 rounded-4 overflow-hidden mb-4 position-relative shadow-sm" style="height:220px; border:1px solid #e2e8f0;">
+        <div class="w-100 rounded-4 overflow-hidden mb-4 position-relative shadow-sm" style="height:clamp(140px, 28vw, 220px); border:1px solid rgba(255,255,255,0.14);">
             <img src="@Model.BannerUrl" alt="Banner @Model.Title" class="w-100 h-100" style="object-fit:cover;"
                  onerror="this.parentElement.style.display='none'" />
             <div class="position-absolute bottom-0 start-0 w-100 p-3" style="background:linear-gradient(to top, rgba(0,0,0,0.7), transparent);">
@@ -18,8 +18,8 @@
     }
 
     <div class="row g-4 align-items-start">
-        <div class="col-md-4">
-            <div class="position-relative">
+        <div class="col-12 col-md-4">
+            <div class="position-relative mx-auto" style="max-width:260px;">
                 <img src="@Model.PosterUrl"
                      alt="@Model.Title"
                      class="w-100 rounded-4 shadow-sm border"
@@ -31,8 +31,8 @@
             </div>
         </div>
 
-        <div class="col-md-8">
-            <div class="d-flex align-items-center gap-2 mb-2">
+        <div class="col-12 col-md-8">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1 fw-bold">Mã Phim #@Model.MovieId</span>
                 <span class="badge rounded-pill px-3 py-1 fw-semibold"
                       style="background:@(Model.Status == "Now Showing" ? "#f0fdf4" : Model.Status == "Coming Soon" ? "#fffbeb" : "#f8fafc");color:@(Model.Status == "Now Showing" ? "#16a34a" : Model.Status == "Coming Soon" ? "#d97706" : "#64748b");border:1px solid @(Model.Status == "Now Showing" ? "#bbf7d0" : Model.Status == "Coming Soon" ? "#fde68a" : "#e2e8f0");">
@@ -45,7 +45,7 @@
             <div class="d-flex flex-wrap gap-2 mb-3">
                 @foreach (var g in genres)
                 {
-                    <span class="badge rounded-pill px-3 py-1" style="background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;font-size:0.85rem;">@g</span>
+                    <span class="badge rounded-pill px-3 py-1" style="background:rgba(255,255,255,0.06);color:#CBD5E1;border:1px solid rgba(255,255,255,0.14);font-size:0.85rem;">@g</span>
                 }
             </div>
 
@@ -83,11 +83,11 @@
                 </p>
             </div>
 
-            <div class="d-flex flex-wrap gap-2 pt-2 border-top">
-                <a asp-action="Edit" asp-route-id="@Model.MovieId" class="adm-btn-primary text-decoration-none">
+            <div class="d-flex flex-wrap gap-2 pt-3 border-top border-secondary border-opacity-25">
+                <a asp-action="Edit" asp-route-id="@Model.MovieId" class="adm-btn-primary adm-btn-full-xs text-decoration-none">
                     <i class="bi bi-pencil-square me-1"></i> Chỉnh Sửa Phim
                 </a>
-                <a asp-action="Index" class="btn btn-outline-secondary rounded-3 px-4">
+                <a asp-action="Index" class="btn btn-outline-secondary rounded-3 px-4 adm-btn-full-xs">
                     <i class="bi bi-arrow-left me-1"></i> Danh Sách Phim
                 </a>
             </div>

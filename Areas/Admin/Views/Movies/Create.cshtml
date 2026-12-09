@@ -5,9 +5,9 @@
 }
 
 <div class="adm-card mx-auto" style="max-width:980px;">
-    <div class="d-flex align-items-center justify-content-between mb-4 pb-3 border-bottom">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 pb-3 border-bottom">
         <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <span class="badge bg-danger-subtle text-danger px-2 py-1 rounded-pill small fw-bold">QUẢN LÝ KHO PHIM</span>
                 <h4 class="fw-bold mb-0 text-dark">
                     <i class="bi bi-film text-danger me-2"></i>Thêm Phim Mới Vào Hệ Thống
@@ -26,7 +26,7 @@
 
         <!-- 1. THÔNG TIN CƠ BẢN CỦA PHIM -->
         <div class="row g-3 mb-4">
-            <div class="col-md-7">
+            <div class="col-12 col-md-7">
                 <label asp-for="Title" class="form-label small fw-bold text-uppercase text-secondary">
                     Tên bộ phim <span class="text-danger">*</span>
                 </label>
@@ -34,7 +34,7 @@
                 <span asp-validation-for="Title" class="text-danger small"></span>
             </div>
 
-            <div class="col-md-2">
+            <div class="col-6 col-md-2">
                 <label asp-for="Duration" class="form-label small fw-bold text-uppercase text-secondary">
                     Thời lượng (phút) <span class="text-danger">*</span>
                 </label>
@@ -42,7 +42,7 @@
                 <span asp-validation-for="Duration" class="text-danger small"></span>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-6 col-md-3">
                 <label asp-for="Status" class="form-label small fw-bold text-uppercase text-secondary">
                     Trạng thái chiếu
                 </label>
@@ -54,7 +54,7 @@
                 <span asp-validation-for="Status" class="text-danger small"></span>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-6 col-md-3">
                 <label asp-for="ReleaseDate" class="form-label small fw-bold text-uppercase text-secondary">
                     Ngày khởi chiếu
                 </label>
@@ -62,7 +62,7 @@
                 <span asp-validation-for="ReleaseDate" class="text-danger small"></span>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-6 col-md-3">
                 <label asp-for="AgeRating" class="form-label small fw-bold text-uppercase text-secondary">
                     Phân loại độ tuổi
                 </label>
@@ -76,7 +76,7 @@
                 <span asp-validation-for="AgeRating" class="text-danger small"></span>
             </div>
 
-            <div class="col-md-6">
+            <div class="col-12 col-md-6">
                 <label asp-for="TrailerUrl" class="form-label small fw-bold text-uppercase text-secondary">
                     <i class="bi bi-youtube text-danger me-1"></i> Link YouTube Trailer (Tùy chọn)
                 </label>
@@ -94,7 +94,7 @@
         </div>
 
         <!-- 2. QUẢN LÝ MEDIA: POSTER & BANNER (UPLOAD FILE HOẶC URL TỪ XA) -->
-        <h6 class="fw-bold text-dark text-uppercase small mb-3 pb-2 border-bottom d-flex align-items-center gap-2">
+        <h6 class="fw-bold text-dark text-uppercase small mb-3 pb-2 border-bottom d-flex flex-wrap align-items-center gap-2">
             <i class="bi bi-images text-primary"></i> Hình Ảnh &amp; Banner Điện Ảnh
             <span class="badge bg-light text-muted fw-normal" style="font-size:0.75rem;">Hỗ trợ JPG, PNG, WEBP, GIF (Tối đa 15MB)</span>
         </h6>
@@ -262,11 +262,11 @@
         </div>
 
         <!-- 4. ACTION BUTTONS -->
-        <div class="pt-3 border-top d-flex gap-2">
-            <button type="submit" class="adm-btn-primary" id="saveMovieBtn">
+        <div class="pt-3 border-top d-flex flex-wrap gap-2">
+            <button type="submit" class="adm-btn-primary adm-btn-full-xs" id="saveMovieBtn">
                 <i class="bi bi-cloud-arrow-up-fill me-1"></i> Lưu Phim Mới Vào Server
             </button>
-            <a asp-action="Index" class="btn btn-outline-secondary rounded-3 px-4">Hủy</a>
+            <a asp-action="Index" class="btn btn-outline-secondary rounded-3 px-4 adm-btn-full-xs">Hủy</a>
         </div>
     </form>
 </div>

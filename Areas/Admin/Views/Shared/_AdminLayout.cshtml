@@ -2,9 +2,12 @@
 <html lang="vi" data-bs-theme="dark">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="csrf-token" content="@(Context.RequestServices.GetService<Microsoft.AspNetCore.Antiforgery.IAntiforgery>()?.GetAndStoreTokens(Context).RequestToken)" />
     <title>@ViewData["Title"] — Hệ Thống Quản Trị CinemaHub</title>
+    <link rel="icon" type="image/x-icon" href="~/images/CinemaHubVN.ico" asp-append-version="true" />
+    <link rel="icon" type="image/png" href="~/images/CinemaHubVN.png" asp-append-version="true" />
+    <link rel="apple-touch-icon" href="~/images/CinemaHubVN.png" asp-append-version="true" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -54,6 +57,7 @@
             left: 0;
             bottom: 0;
             width: var(--adm-sidebar-w);
+            max-width: 86vw;
             background: var(--adm-surface);
             border-right: 1px solid var(--adm-border-strong);
             display: flex;
@@ -77,13 +81,16 @@
             width: 38px;
             height: 38px;
             border-radius: 10px;
-            background: linear-gradient(135deg, #E53935 0%, #C62828 100%);
+            background: #0F1117;
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            padding: 2px;
+            overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
             color: var(--adm-text);
             font-size: 1.1rem;
-            box-shadow: 0 6px 16px rgba(229, 57, 53, 0.3);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
             flex-shrink: 0;
         }
 
@@ -174,9 +181,15 @@
         .adm-main {
             margin-left: var(--adm-sidebar-w);
             min-height: 100vh;
+            min-width: 0;
+            max-width: 100%;
             display: flex;
             flex-direction: column;
             background: transparent;
+        }
+
+        body.adm-drawer-open {
+            overflow: hidden;
         }
 
         .adm-topbar {
@@ -469,10 +482,129 @@
                 margin-left: 0;
             }
             .adm-topbar {
-                padding: 12px 16px;
+                padding: 10px 14px;
+                gap: 10px;
             }
             .adm-content {
-                padding: 16px 12px;
+                padding: 16px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+            }
+            .adm-card {
+                padding: 18px 16px;
+                border-radius: 14px;
+            }
+        }
+
+        .adm-pill-scroll {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .table-dark-glass td.text-end,
+        .table td.text-end {
+            white-space: nowrap;
+        }
+
+        @@media (max-width: 767.98px) {
+            .table-responsive {
+                -webkit-overflow-scrolling: touch;
+                width: 100%;
+            }
+            .table-dark-glass thead th,
+            table.dataTable thead th,
+            .table thead th,
+            .table-dark-glass tbody td,
+            table.dataTable tbody td,
+            .table tbody td {
+                padding: 9px 10px !important;
+                font-size: 0.83rem;
+            }
+            .dataTables_wrapper .row > div {
+                width: 100% !important;
+                text-align: left !important;
+                margin-bottom: 6px;
+            }
+            .dataTables_wrapper .dataTables_filter {
+                text-align: left !important;
+            }
+            .dataTables_wrapper .dataTables_filter label {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 4px;
+                width: 100%;
+            }
+            .dataTables_wrapper .dataTables_filter input {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin-left: 0 !important;
+            }
+            .dataTables_wrapper .dataTables_paginate .pagination {
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 4px;
+            }
+            .adm-pill-scroll {
+                flex-wrap: nowrap !important;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+                padding-bottom: 4px;
+            }
+            .adm-pill-scroll::-webkit-scrollbar {
+                display: none;
+            }
+            .adm-pill-scroll > * {
+                flex-shrink: 0;
+                white-space: nowrap;
+            }
+        }
+
+        @@media (max-width: 575.98px) {
+            .adm-card {
+                padding: 14px 12px;
+                border-radius: 12px;
+            }
+            .adm-kpi-card {
+                padding: 14px;
+                gap: 10px;
+            }
+            .adm-kpi-card > div:first-child {
+                min-width: 0;
+                word-break: break-word;
+            }
+            .adm-kpi-icon {
+                width: 40px;
+                height: 40px;
+                font-size: 1.1rem;
+            }
+            .adm-btn-full-xs {
+                width: 100% !important;
+                justify-content: center;
+            }
+            .modal-header,
+            .modal-body,
+            .modal-footer {
+                padding: 14px 16px !important;
+            }
+            .modal-footer {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .adm-content input.form-control,
+            .adm-content select.form-select,
+            .adm-content textarea.form-control,
+            .modal-content input.form-control,
+            .modal-content select.form-select,
+            .modal-content textarea.form-control {
+                font-size: 0.94rem;
+            }
+        }
+
+        @@media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
             }
         }
     </style>
@@ -489,15 +621,20 @@
 
     <!-- Admin Sidebar -->
     <aside class="adm-sidebar" id="admSidebar">
-        <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="adm-brand">
-            <div class="adm-brand-icon">
-                <i class="bi bi-film"></i>
-            </div>
-            <div>
-                <div class="adm-brand-title">CinemaHub</div>
-                <div class="adm-brand-sub">Hệ thống quản trị rạp</div>
-            </div>
-        </a>
+        <div class="adm-brand justify-content-between">
+            <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="d-flex align-items-center gap-2 text-decoration-none min-w-0">
+                <div class="adm-brand-icon">
+                    <img src="~/images/CinemaHubVN.png" alt="CinemaHub Logo" style="width:100%;height:100%;object-fit:contain;border-radius:7px;display:block;" />
+                </div>
+                <div class="min-w-0">
+                    <div class="adm-brand-title">CinemaHub</div>
+                    <div class="adm-brand-sub">Hệ thống quản trị rạp</div>
+                </div>
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-secondary d-lg-none flex-shrink-0" id="admCloseSidebarBtn" aria-label="Đóng menu quản trị" style="border-radius:8px;">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
 
         <nav class="adm-nav">
             <div class="adm-nav-section">Quản lý vận hành</div>
@@ -594,29 +731,31 @@
     <!-- Main Content -->
     <div class="adm-main">
         <header class="adm-topbar">
-            <div class="d-flex align-items-center gap-3">
-                <button type="button" class="btn btn-sm btn-outline-secondary d-lg-none" id="admToggleBtn" style="border-radius:8px;color:var(--adm-text);">
+            <div class="d-flex align-items-center gap-2 gap-sm-3 flex-grow-1" style="min-width:0;">
+                <button type="button" class="btn btn-sm btn-outline-secondary d-lg-none flex-shrink-0" id="admToggleBtn" aria-label="Mở menu quản trị" style="border-radius:8px;color:var(--adm-text);">
                     <i class="bi bi-list fs-5"></i>
                 </button>
-                <div>
-                    <div style="font-size:0.74rem;font-weight:600;color:var(--adm-gold);">
+                <div style="min-width:0;flex:1;">
+                    <div class="text-truncate" style="font-size:0.74rem;font-weight:600;color:var(--adm-gold);">
                         Điều hành cụm rạp CinemaHub
                     </div>
-                    <h5 class="mb-0 fw-bold" style="font-family:var(--font-display);font-size:1.15rem;color:var(--adm-text);">
+                    <h5 class="mb-0 fw-bold text-truncate" style="font-family:var(--font-display);font-size:clamp(0.95rem, 2.2vw, 1.15rem);color:var(--adm-text);">
                         @ViewData["Title"]
                     </h5>
                 </div>
             </div>
 
-            <div class="d-flex align-items-center gap-3">
-                <span class="px-3 py-1 d-none d-sm-inline-flex align-items-center gap-2"
+            <div class="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
+                <span class="px-3 py-1 d-none d-xl-inline-flex align-items-center gap-2"
                       style="background:rgba(16,185,129,0.12);color:#6ee7b7;border:1px solid rgba(16,185,129,0.4);border-radius:999px;font-size:0.75rem;font-weight:600;">
                     <span style="width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 6px #10b981;"></span>
                     Hệ thống hoạt động bình thường
                 </span>
-                <a asp-area="" asp-controller="Showtimes" asp-action="Index" class="btn btn-sm px-3"
+                <a asp-area="" asp-controller="Showtimes" asp-action="Index" class="btn btn-sm px-2 px-sm-3"
+                   title="Lịch chiếu khách hàng"
                    style="background:#1E2433;border:1px solid var(--adm-border-strong);border-radius:10px;color:var(--adm-text);font-size:0.8rem;font-weight:600;">
-                    <i class="bi bi-ticket-perforated me-1" style="color:var(--adm-gold);"></i> Lịch chiếu khách hàng
+                    <i class="bi bi-ticket-perforated" style="color:var(--adm-gold);"></i>
+                    <span class="d-none d-sm-inline ms-1">Lịch chiếu khách hàng</span>
                 </a>
             </div>
         </header>
@@ -635,17 +774,35 @@
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             var toggleBtn = document.getElementById('admToggleBtn');
+            var closeBtn = document.getElementById('admCloseSidebarBtn');
             var sidebar = document.getElementById('admSidebar');
             var backdrop = document.getElementById('admSidebarBackdrop');
 
+            function closeDrawer() {
+                if (sidebar) sidebar.classList.remove('show');
+                if (backdrop) backdrop.classList.remove('show');
+                document.body.classList.remove('adm-drawer-open');
+            }
+
             if (toggleBtn && sidebar && backdrop) {
                 toggleBtn.addEventListener('click', function () {
-                    sidebar.classList.toggle('show');
-                    backdrop.classList.toggle('show');
+                    var opened = sidebar.classList.toggle('show');
+                    backdrop.classList.toggle('show', opened);
+                    document.body.classList.toggle('adm-drawer-open', opened);
                 });
-                backdrop.addEventListener('click', function () {
-                    sidebar.classList.remove('show');
-                    backdrop.classList.remove('show');
+                backdrop.addEventListener('click', closeDrawer);
+                if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+
+                sidebar.querySelectorAll('.adm-nav-link').forEach(function (link) {
+                    link.addEventListener('click', function () {
+                        if (window.innerWidth < 992) closeDrawer();
+                    });
+                });
+
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape' && sidebar.classList.contains('show')) {
+                        closeDrawer();
+                    }
                 });
             }
         });

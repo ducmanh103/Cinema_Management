@@ -32,47 +32,47 @@
 }
 
 <!-- Statistical Overview Cards -->
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
-        <div class="adm-card py-3 px-3 d-flex align-items-center gap-3">
-            <div class="rounded-3 p-3 text-white" style="background:rgba(2,132,199,0.15);color:#0284c7!important;">
-                <i class="bi bi-film fs-3"></i>
+<div class="row g-2 g-sm-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="adm-card p-2 p-sm-3 d-flex align-items-center gap-2 gap-sm-3 h-100">
+            <div class="rounded-3 p-2 p-sm-3 text-white flex-shrink-0" style="background:rgba(2,132,199,0.15);color:#0284c7!important;">
+                <i class="bi bi-film fs-5 fs-sm-3"></i>
             </div>
-            <div>
-                <div class="text-white-50 small fw-bold text-uppercase">Tổng số suất</div>
+            <div style="min-width:0;">
+                <div class="text-white-50 small fw-bold text-uppercase text-truncate">Tổng số suất</div>
                 <div class="text-white fw-bold fs-4">@showtimes.Count</div>
             </div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="adm-card py-3 px-3 d-flex align-items-center gap-3">
-            <div class="rounded-3 p-3 text-white" style="background:rgba(16,185,129,0.15);color:#10b981!important;">
-                <i class="bi bi-clock-history fs-3"></i>
+    <div class="col-6 col-lg-3">
+        <div class="adm-card p-2 p-sm-3 d-flex align-items-center gap-2 gap-sm-3 h-100">
+            <div class="rounded-3 p-2 p-sm-3 text-white flex-shrink-0" style="background:rgba(16,185,129,0.15);color:#10b981!important;">
+                <i class="bi bi-clock-history fs-5 fs-sm-3"></i>
             </div>
-            <div>
-                <div class="text-white-50 small fw-bold text-uppercase">Sắp tới</div>
+            <div style="min-width:0;">
+                <div class="text-white-50 small fw-bold text-uppercase text-truncate">Sắp tới</div>
                 <div class="text-white fw-bold fs-4">@totalUpcoming</div>
             </div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="adm-card py-3 px-3 d-flex align-items-center gap-3">
-            <div class="rounded-3 p-3 text-white" style="background:rgba(245,185,66,0.15);color:#f5b942!important;">
-                <i class="bi bi-calendar-event fs-3"></i>
+    <div class="col-6 col-lg-3">
+        <div class="adm-card p-2 p-sm-3 d-flex align-items-center gap-2 gap-sm-3 h-100">
+            <div class="rounded-3 p-2 p-sm-3 text-white flex-shrink-0" style="background:rgba(245,185,66,0.15);color:#f5b942!important;">
+                <i class="bi bi-calendar-event fs-5 fs-sm-3"></i>
             </div>
-            <div>
-                <div class="text-white-50 small fw-bold text-uppercase">Hôm nay</div>
+            <div style="min-width:0;">
+                <div class="text-white-50 small fw-bold text-uppercase text-truncate">Hôm nay</div>
                 <div class="text-white fw-bold fs-4">@totalToday</div>
             </div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="adm-card py-3 px-3 d-flex align-items-center gap-3">
-            <div class="rounded-3 p-3 text-white" style="background:rgba(255,46,85,0.15);color:#ff2e55!important;">
-                <i class="bi bi-geo-alt fs-3"></i>
+    <div class="col-6 col-lg-3">
+        <div class="adm-card p-2 p-sm-3 d-flex align-items-center gap-2 gap-sm-3 h-100">
+            <div class="rounded-3 p-2 p-sm-3 text-white flex-shrink-0" style="background:rgba(255,46,85,0.15);color:#ff2e55!important;">
+                <i class="bi bi-geo-alt fs-5 fs-sm-3"></i>
             </div>
-            <div>
-                <div class="text-white-50 small fw-bold text-uppercase">Cụm rạp</div>
+            <div style="min-width:0;">
+                <div class="text-white-50 small fw-bold text-uppercase text-truncate">Cụm rạp</div>
                 <div class="text-white fw-bold fs-4">@theaters.Count</div>
             </div>
         </div>
@@ -85,18 +85,18 @@
             <h5 class="text-white fw-bold mb-1"><i class="bi bi-calendar2-week text-info me-2"></i>Điều Phối Lịch Chiếu Phim</h5>
             <p class="text-white-50 small mb-0">Bộ lọc thông minh theo ngày, cụm rạp và tên phim hỗ trợ sắp xếp suất chiếu chính xác</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-outline-info rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#bulkShowtimeModal">
+        <div class="d-flex flex-wrap gap-2 w-100 w-sm-auto">
+            <button type="button" class="btn btn-outline-info rounded-3 fw-semibold adm-btn-full-xs" data-bs-toggle="modal" data-bs-target="#bulkShowtimeModal">
                 <i class="bi bi-calendar-plus me-1"></i> Tạo Lịch Hàng Loạt
             </button>
-            <button type="button" class="adm-btn-primary" data-bs-toggle="modal" data-bs-target="#createShowtimeModal">
+            <button type="button" class="adm-btn-primary adm-btn-full-xs" data-bs-toggle="modal" data-bs-target="#createShowtimeModal">
                 <i class="bi bi-plus-lg me-1"></i> Thêm Suất Chiếu
             </button>
         </div>
     </div>
 
     <!-- Quick Date Filter Tabs -->
-    <div class="d-flex flex-wrap gap-2 mb-3 pb-3 border-bottom border-secondary border-opacity-25">
+    <div class="adm-pill-scroll mb-3 pb-3 border-bottom border-secondary border-opacity-25">
         <a asp-action="Index" 
            asp-route-dateFilter="all" 
            asp-route-movieId="@selectedMovieId" 
@@ -268,17 +268,17 @@
 
 <!-- Create Showtime Modal -->
 <div class="modal fade" id="createShowtimeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow-sm" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
             <form asp-action="CreateShowtime" method="post">
                 @Html.AntiForgeryToken()
-                <div class="modal-header border-bottom border-light-subtle">
-                    <h5 class="modal-title text-dark fw-bold"><i class="bi bi-plus-circle text-info me-2"></i>Thêm Suất Chiếu Mới</h5>
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle text-info me-2"></i>Thêm Suất Chiếu Mới</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Chọn Phim</label>
+                        <label class="form-label small fw-bold text-uppercase">Chọn Phim</label>
                         <select name="movieId" class="form-select" required>
                             @foreach (var m in movies)
                             {
@@ -287,7 +287,7 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Chọn Phòng Chiếu &amp; Rạp</label>
+                        <label class="form-label small fw-bold text-uppercase">Chọn Phòng Chiếu &amp; Rạp</label>
                         <select name="roomId" id="createRoomId" class="form-select" required>
                             @foreach (var r in rooms)
                             {
@@ -297,12 +297,12 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Thời Gian Bắt Đầu</label>
+                        <label class="form-label small fw-bold text-uppercase">Thời Gian Bắt Đầu</label>
                         <input type="datetime-local" name="startTime" id="createStartTime" class="form-control" required />
                     </div>
                     <div class="mb-2">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label text-secondary small fw-bold text-uppercase mb-0">Giá Vé Tiêu Chuẩn (VNĐ)</label>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                            <label class="form-label small fw-bold text-uppercase mb-0">Giá Vé Tiêu Chuẩn (VNĐ)</label>
                             <button type="button" class="btn btn-link btn-sm p-0 text-warning text-decoration-none" id="createSuggestPriceBtn">
                                 <i class="bi bi-magic me-1"></i>Tính giá theo cụm rạp &amp; IMAX
                             </button>
@@ -311,7 +311,7 @@
                         <div id="createPriceBreakdown" class="small text-info mt-1"></div>
                     </div>
                 </div>
-                <div class="modal-footer border-top border-light-subtle">
+                <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
                     <button type="submit" class="adm-btn-primary">Tạo Suất Chiếu</button>
                 </div>
@@ -322,18 +322,18 @@
 
 <!-- Edit Showtime Modal -->
 <div class="modal fade" id="editShowtimeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow-sm" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
             <form asp-action="EditShowtime" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="showtimeId" id="editShowtimeId" />
-                <div class="modal-header border-bottom border-light-subtle">
-                    <h5 class="modal-title text-dark fw-bold"><i class="bi bi-pencil-square text-warning me-2"></i>Cập Nhật Suất Chiếu</h5>
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-warning me-2"></i>Cập Nhật Suất Chiếu</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Chọn Phim</label>
+                        <label class="form-label small fw-bold text-uppercase">Chọn Phim</label>
                         <select name="movieId" id="editMovieId" class="form-select" required>
                             @foreach (var m in movies)
                             {
@@ -342,7 +342,7 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Chọn Phòng Chiếu &amp; Rạp</label>
+                        <label class="form-label small fw-bold text-uppercase">Chọn Phòng Chiếu &amp; Rạp</label>
                         <select name="roomId" id="editRoomId" class="form-select" required>
                             @foreach (var r in rooms)
                             {
@@ -352,12 +352,12 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Thời Gian Bắt Đầu</label>
+                        <label class="form-label small fw-bold text-uppercase">Thời Gian Bắt Đầu</label>
                         <input type="datetime-local" name="startTime" id="editStartTime" class="form-control" required />
                     </div>
                     <div class="mb-2">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label text-secondary small fw-bold text-uppercase mb-0">Giá Vé Tiêu Chuẩn (VNĐ)</label>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                            <label class="form-label small fw-bold text-uppercase mb-0">Giá Vé Tiêu Chuẩn (VNĐ)</label>
                             <button type="button" class="btn btn-link btn-sm p-0 text-warning text-decoration-none" id="editSuggestPriceBtn">
                                 <i class="bi bi-magic me-1"></i>Gợi ý giá chuẩn
                             </button>
@@ -366,7 +366,7 @@
                         <div id="editPriceBreakdown" class="small text-info mt-1"></div>
                     </div>
                 </div>
-                <div class="modal-footer border-top border-light-subtle">
+                <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
                     <button type="submit" class="adm-btn-primary">Lưu Cập Nhật</button>
                 </div>
@@ -377,7 +377,7 @@
 
 <!-- Bulk Create Showtimes Modal -->
 <div class="modal fade" id="bulkShowtimeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <form asp-action="BulkCreateShowtimes" method="post">
                 @Html.AntiForgeryToken()
@@ -406,11 +406,11 @@
                         </select>
                     </div>
                     <div class="row g-2 mb-3">
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Từ ngày</label>
                             <input type="date" name="fromDate" value="@nowVn.ToString("yyyy-MM-dd")" class="form-control" required />
                         </div>
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Đến ngày (tối đa 31 ngày)</label>
                             <input type="date" name="toDate" value="@nowVn.AddDays(6).ToString("yyyy-MM-dd")" class="form-control" required />
                         </div>

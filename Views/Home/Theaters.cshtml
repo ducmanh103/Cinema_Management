@@ -91,7 +91,7 @@
                 </h1>
                 <p class="text-white-50 mb-0">Trải nghiệm chuẩn rạp IMAX Laser 4K, phòng chiếu Dolby Atmos 360° và ghế ngả lưng VIP trên toàn quốc.</p>
             </div>
-            <div style="min-width:260px;">
+            <div class="w-100" style="max-width:340px;flex:1 1 240px;">
                 <div class="position-relative">
                     <i class="bi bi-search position-absolute top-50 translate-middle-y text-white-50" style="left:14px;"></i>
                     <input type="text" id="theaterSearchInput" class="form-control rounded-pill ps-5 py-2 text-white"
@@ -251,7 +251,7 @@
                             var safeTitle = esc(s.movieTitle);
                             var safeRoom = esc(s.roomName);
                             var safePrice = Number(s.price).toLocaleString('vi-VN');
-                            return '<a href="/Booking/SelectSeat?showtimeId=' + sid + '" class="d-flex align-items-center justify-content-between p-3 rounded-4 text-decoration-none" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">' +
+                            return '<a href="/Booking/SelectSeat/' + sid + '" class="d-flex align-items-center justify-content-between p-3 rounded-4 text-decoration-none" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">' +
                                 '<div><div class="text-white fw-bold">' + safeTitle + '</div><div class="text-white-50 small">' + safeRoom + '</div></div>' +
                                 '<div class="text-end"><div class="text-info fw-bold font-monospace">' + timeStr + '</div><div class="text-warning small fw-bold">' + safePrice + ' ₫</div></div>' +
                                 '</a>';

@@ -474,6 +474,9 @@ namespace CinemaManagement.Services
             if (payment.Status == StatusConstants.Payment.Completed)
                 return (true, null);
 
+            if (payment.Status == StatusConstants.Payment.PaidButExpired || payment.BookingOrder?.Status == StatusConstants.Order.NeedsRefund)
+                return (false, $"Đơn giữ ghế {payment.BookingOrder?.BookingCode} đã hết hạn {HoldTtlMinutes} phút và ghế đã được khách khác đặt. Hệ thống đã ghi nhận giao dịch cần hoàn tiền.");
+
             if (paidAmount.HasValue && Math.Abs(paidAmount.Value - payment.Amount) > 0.01m)
                 return (false, $"Số tiền thanh toán không khớp (VNPay trả về: {paidAmount.Value:N0}₫, Giá vé: {payment.Amount:N0}₫).");
 
@@ -487,7 +490,8 @@ namespace CinemaManagement.Services
 
                 if (!success)
                 {
-                    if (order.Status == StatusConstants.Order.Pending)
+                    bool wasPending = order.Status == StatusConstants.Order.Pending;
+                    if (wasPending)
                     {
                         order.Status = StatusConstants.Order.Cancelled;
                         order.HeldUntil = null;
@@ -501,8 +505,11 @@ namespace CinemaManagement.Services
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();
 
-                    var releasedIds = order.Tickets.Select(t => t.SeatId).ToList();
-                    await _seatNotifier.NotifySeatsChangedAsync(order.ShowtimeId, releasedIds, "Available");
+                    if (wasPending)
+                    {
+                        var releasedIds = order.Tickets.Select(t => t.SeatId).ToList();
+                        await _seatNotifier.NotifySeatsChangedAsync(order.ShowtimeId, releasedIds, "Available");
+                    }
                     return (false, "Giao dịch thanh toán không thành công hoặc đã bị hủy.");
                 }
 

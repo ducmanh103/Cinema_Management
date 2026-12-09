@@ -1,6 +1,7 @@
 @model VnPaymentResponseModel
 @{
     ViewData["Title"] = "Thanh Toán Chưa Hoàn Tất";
+    int retryShowtimeId = ViewBag.ShowtimeId is int sid ? sid : 0;
 }
 
 <div class="py-5 my-4">
@@ -33,11 +34,22 @@
         }
 
         <div class="d-flex flex-wrap gap-3">
-            <a asp-controller="Showtimes" asp-action="Index"
-               class="btn flex-grow-1 rounded-4 py-3 fw-bold text-white"
-               style="background:linear-gradient(135deg,#FF2E55,#FF6B35);">
-                <i class="bi bi-arrow-repeat me-1"></i> Chọn Lại Ghế &amp; Thanh Toán
-            </a>
+            @if (retryShowtimeId > 0)
+            {
+                <a asp-controller="Booking" asp-action="SelectSeat" asp-route-id="@retryShowtimeId"
+                   class="btn flex-grow-1 rounded-4 py-3 fw-bold text-white"
+                   style="background:linear-gradient(135deg,#FF2E55,#FF6B35);">
+                    <i class="bi bi-arrow-repeat me-1"></i> Chọn Lại Ghế Suất Này
+                </a>
+            }
+            else
+            {
+                <a asp-controller="Showtimes" asp-action="Index"
+                   class="btn flex-grow-1 rounded-4 py-3 fw-bold text-white"
+                   style="background:linear-gradient(135deg,#FF2E55,#FF6B35);">
+                    <i class="bi bi-arrow-repeat me-1"></i> Chọn Lại Ghế &amp; Thanh Toán
+                </a>
+            }
             <a asp-controller="Home" asp-action="Index"
                class="btn rounded-4 px-4 py-3 fw-semibold text-white"
                style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);">
@@ -46,3 +58,4 @@
         </div>
     </div>
 </div>
+<script>try { sessionStorage.removeItem('vnpay_redirecting'); } catch (e) {}</script>

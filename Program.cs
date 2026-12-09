@@ -255,10 +255,26 @@ try
 
         options.Events.OnRedirectToLogin = context =>
         {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Task.CompletedTask;
+            }
             if (context.Request.Path.StartsWithSegments("/Admin"))
             {
                 var returnUrl = context.Request.Path + context.Request.QueryString;
                 context.RedirectUri = "/Admin/Account/Login?returnUrl=" + Uri.EscapeDataString(returnUrl);
+            }
+            context.Response.Redirect(context.RedirectUri);
+            return Task.CompletedTask;
+        };
+
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return Task.CompletedTask;
             }
             context.Response.Redirect(context.RedirectUri);
             return Task.CompletedTask;
@@ -443,7 +459,7 @@ try
             "connect-src 'self' ws: wss: https://www.google.com https://cdn.jsdelivr.net; " +
             "frame-src 'self' https://www.google.com https://recaptcha.google.com https://www.youtube.com https://www.youtube-nocookie.com; " +
             "frame-ancestors 'self'; " +
-            "form-action 'self' https://sandbox.vnpayment.vn https://accounts.google.com;";
+            "form-action 'self' https://sandbox.vnpayment.vn https://pay.vnpay.vn https://accounts.google.com;";
 
         await next();
     });

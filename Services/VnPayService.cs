@@ -54,9 +54,9 @@ namespace CinemaManagement.Services
             var locale     = GetConfigValue("VnPay:Locale")     ?? "vn";
             var bankCode   = GetConfigValue("VnPay:BankCode")   ?? string.Empty;
 
-            var returnUrl  = _config["VnPay:ReturnUrl"];
+            var returnUrl  = GetConfigValue("VnPay:ReturnUrl", "VNPAY_RETURN_URL");
             if (string.IsNullOrWhiteSpace(returnUrl))
-                returnUrl = $"{context.Request.Scheme}://{context.Request.Host}/Payment/VnpayReturn";
+                returnUrl = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}/Payment/VnpayReturn";
 
             // VNPay yêu cầu thời gian theo múi giờ GMT+7 (yyyyMMddHHmmss)
             var vnNow = VietnamTime.Now;
@@ -86,6 +86,8 @@ namespace CinemaManagement.Services
             var expireDate = model.ExpireDate.HasValue
                 ? model.ExpireDate.Value.ToVietnamTime()
                 : createDate.AddMinutes(ttlMinutes);
+            if (expireDate <= createDate)
+                expireDate = createDate.AddMinutes(ttlMinutes);
             pay.AddRequestData("vnp_ExpireDate", expireDate.ToString("yyyyMMddHHmmss"));
 
             if (!string.IsNullOrWhiteSpace(bankCode))

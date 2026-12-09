@@ -230,7 +230,7 @@ namespace CinemaManagement.Controllers
             if (!result.Succeeded || result.Principal == null)
             {
                 TempData["Error"] = "Xác thực với Google không thành công hoặc đã bị huỷ.";
-                return RedirectToAction(nameof(Login));
+                return RedirectToAction(nameof(Login), new { returnUrl });
             }
 
             var googleSubjectId = result.Principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -242,7 +242,7 @@ namespace CinemaManagement.Controllers
             if (string.IsNullOrEmpty(googleSubjectId) || string.IsNullOrEmpty(email))
             {
                 TempData["Error"] = "Không lấy được thông tin Email từ tài khoản Google.";
-                return RedirectToAction(nameof(Login));
+                return RedirectToAction(nameof(Login), new { returnUrl });
             }
 
             var emailHash = _piiService.ComputeEmailHash(email);
@@ -255,7 +255,7 @@ namespace CinemaManagement.Controllers
                 if (user.Status != "Active")
                 {
                     TempData["Error"] = "Tài khoản của bạn hiện đang bị khoá.";
-                    return RedirectToAction(nameof(Login));
+                    return RedirectToAction(nameof(Login), new { returnUrl });
                 }
 
                 bool updated = false;
@@ -277,7 +277,7 @@ namespace CinemaManagement.Controllers
                 if (customerRole == null)
                 {
                     TempData["Error"] = "Lỗi hệ thống: vai trò Customer chưa được khởi tạo.";
-                    return RedirectToAction(nameof(Login));
+                    return RedirectToAction(nameof(Login), new { returnUrl });
                 }
 
                 string baseUsername = email.Split('@')[0];
@@ -1409,7 +1409,17 @@ namespace CinemaManagement.Controllers
                 || pathOnly.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase)
                 || pathOnly.Equals("/Admin/Account/Login", StringComparison.OrdinalIgnoreCase)
                 || pathOnly.Equals("/Admin/Account/VerifyMfa", StringComparison.OrdinalIgnoreCase)
-                || pathOnly.Equals("/Admin/Account/Logout", StringComparison.OrdinalIgnoreCase))
+                || pathOnly.Equals("/Admin/Account/Logout", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Payment/CreateVnPayUrl", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Payment/CreateVnPayUrlAjax", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Payment/ResumePendingPayment", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Booking/Confirm", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Booking/ReleaseMyPending", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Booking/Cancel", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.StartsWith("/Booking/Cancel/", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Booking/ResendTicketEmail", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Movies/SubmitReview", StringComparison.OrdinalIgnoreCase)
+                || pathOnly.Equals("/Movies/ToggleHideReview", StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }

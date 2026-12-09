@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="csrf-token" content="@(Context.RequestServices.GetService<Microsoft.AspNetCore.Antiforgery.IAntiforgery>()?.GetAndStoreTokens(Context).RequestToken)" />
     <title>@ViewData["Title"] — CinemaHub | Đặt Vé Xem Phim Trực Tuyến</title>
+    <link rel="icon" type="image/x-icon" href="~/images/CinemaHubVN.ico" asp-append-version="true" />
+    <link rel="icon" type="image/png" href="~/images/CinemaHubVN.png" asp-append-version="true" />
+    <link rel="apple-touch-icon" href="~/images/CinemaHubVN.png" asp-append-version="true" />
     <!-- Google Fonts: Plus Jakarta Sans (Display/Headings) + Be Vietnam Pro (UI/Body) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -53,19 +56,31 @@
             gap: 0.75rem;
             text-decoration: none;
             color: var(--text-main) !important;
+            min-width: 0;
         }
         .ch-brand-emblem {
             width: 38px;
             height: 38px;
             border-radius: 10px;
-            background: linear-gradient(135deg, #e53935 0%, #d32f2f 100%);
+            background: rgba(15, 17, 23, 0.92);
+            border: 1px solid rgba(245, 158, 11, 0.38);
             display: inline-flex;
             align-items: center;
             justify-content: center;
             color: #ffffff;
             font-size: 1.1rem;
-            box-shadow: 0 6px 16px rgba(229, 57, 53, 0.32);
+            overflow: hidden;
+            padding: 2px;
+            flex-shrink: 0;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
             transition: transform 0.22s ease;
+        }
+        .ch-brand-logo-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 7px;
+            display: block;
         }
         .ch-brand:hover .ch-brand-emblem {
             transform: scale(1.04);
@@ -74,6 +89,7 @@
             display: flex;
             flex-direction: column;
             line-height: 1.15;
+            min-width: 0;
         }
         .ch-brand-main {
             font-family: var(--font-display);
@@ -237,7 +253,7 @@
                 <!-- Brand -->
                 <a class="ch-brand" asp-controller="Home" asp-action="Index" aria-label="Trang chủ CinemaHub">
                     <span class="ch-brand-emblem">
-                        <i class="bi bi-film" aria-hidden="true"></i>
+                        <img src="~/images/CinemaHubVN.png" alt="CinemaHub Logo" class="ch-brand-logo-img" />
                     </span>
                     <span class="ch-brand-text-wrap">
                         <span class="ch-brand-main">CinemaHub</span>
@@ -357,7 +373,7 @@
     <!-- Toast Notifications -->
     @if (TempData["Success"] != null)
     {
-        <div class="position-fixed top-0 end-0 p-3" style="z-index: 1060; margin-top: 82px;">
+        <div class="position-fixed top-0 end-0 p-3" style="z-index: 1060; margin-top: 76px; max-width: min(420px, 100vw);">
             <div class="alert alert-dismissible fade show shadow-lg" role="alert" style="background: #112a20; border: 1px solid #10b981; color: #f8fafc; border-radius: 12px;">
                 <div class="d-flex align-items-center gap-3">
                     <i class="bi bi-check-circle-fill fs-5 text-success" aria-hidden="true"></i>
@@ -372,7 +388,7 @@
     }
     @if (TempData["Error"] != null)
     {
-        <div class="position-fixed top-0 end-0 p-3" style="z-index: 1060; margin-top: 82px;">
+        <div class="position-fixed top-0 end-0 p-3" style="z-index: 1060; margin-top: 76px; max-width: min(420px, 100vw);">
             <div class="alert alert-dismissible fade show shadow-lg" role="alert" style="background: #2c1215; border: 1px solid #ef4444; color: #f8fafc; border-radius: 12px;">
                 <div class="d-flex align-items-center gap-3">
                     <i class="bi bi-exclamation-triangle-fill fs-5 text-danger" aria-hidden="true"></i>
@@ -391,7 +407,7 @@
         <div class="offcanvas-header border-bottom border-secondary border-opacity-25 px-4 py-3">
             <a class="ch-brand border-0 p-0" asp-controller="Home" asp-action="Index" id="cinemaMobileDrawerLabel">
                 <span class="ch-brand-emblem" style="width:34px;height:34px;">
-                    <i class="bi bi-film" aria-hidden="true"></i>
+                    <img src="~/images/CinemaHubVN.png" alt="CinemaHub Logo" class="ch-brand-logo-img" />
                 </span>
                 <span class="ch-brand-text-wrap">
                     <span class="ch-brand-main" style="font-size:1.12rem;">CinemaHub</span>
@@ -507,7 +523,7 @@
                 <div class="col-lg-4 col-md-6">
                     <a class="ch-brand border-0 p-0 mb-3" asp-controller="Home" asp-action="Index">
                         <span class="ch-brand-emblem" style="width:36px;height:36px;">
-                            <i class="bi bi-film" aria-hidden="true"></i>
+                            <img src="~/images/CinemaHubVN.png" alt="CinemaHub Logo" class="ch-brand-logo-img" />
                         </span>
                         <span class="ch-brand-text-wrap">
                             <span class="ch-brand-main">CinemaHub</span>
@@ -633,7 +649,7 @@
         }, { passive: true });
 
         setTimeout(function () {
-            $('.alert').fadeOut('slow');
+            $('.alert:not([data-persist-alert])').fadeOut('slow');
         }, 5000);
     </script>
     @await RenderSectionAsync("Scripts", required: false)

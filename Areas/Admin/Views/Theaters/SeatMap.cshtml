@@ -25,20 +25,27 @@
         background: rgba(245,158,11,0.16);
         color: #fff;
     }
-    .sm-grid-wrap { overflow-x: auto; padding: 12px 0; }
-    .sm-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; justify-content: center; }
-    .sm-row-lbl { width: 26px; text-align: center; font-weight: 800; color: #94a3b8; font-size: 0.82rem; }
+    .sm-grid-wrap { overflow-x: auto; text-align: center; padding: 12px 4px; -webkit-overflow-scrolling: touch; }
+    #seatGridContainer { display: inline-block; min-width: fit-content; margin: 0 auto; text-align: left; }
+    .sm-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; justify-content: flex-start; }
+    .sm-row-lbl { width: 26px; text-align: center; font-weight: 800; color: #94a3b8; font-size: 0.82rem; flex-shrink: 0; }
     .sm-cell {
         width: 44px; height: 38px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18);
         background: rgba(255,255,255,0.06); color: #f8fafc; font-size: 0.72rem; font-weight: 700;
         display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-        cursor: pointer; user-select: none; transition: transform .12s ease;
+        cursor: pointer; user-select: none; transition: transform .12s ease; flex-shrink: 0;
     }
     .sm-cell:hover { transform: scale(1.06); }
     .sm-cell[data-type="VIP"] { background: rgba(245,185,66,0.18); border-color: #f5b942; color: #f5b942; }
     .sm-cell[data-type="Couple"] { background: rgba(236,72,153,0.2); border-color: #ec4899; color: #f9a8d4; }
     .sm-cell[data-status="Maintenance"] { background: rgba(239,68,68,0.18); border-color: #ef4444; color: #fca5a5; }
     .sm-cell[data-aisle="true"] { background: transparent; border: 1px dashed rgba(255,255,255,0.16); color: #64748b; }
+    @@media (max-width: 575.98px) {
+        .sm-tool-btn { padding: 7px 10px; font-size: 0.78rem; }
+        .sm-row { gap: 4px; margin-bottom: 5px; }
+        .sm-row-lbl { width: 20px; font-size: 0.72rem; }
+        .sm-cell { width: 36px; height: 32px; font-size: 0.65rem; border-radius: 6px; }
+    }
 </style>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
@@ -51,7 +58,7 @@
         </h4>
         <div class="text-white-50 small">Chọn công cụ bên dưới rồi bấm vào ô ghế trên sơ đồ để đổi hạng ghế, bảo trì hoặc tạo lối đi.</div>
     </div>
-    <button type="button" id="btnSaveSeatMap" class="adm-btn-primary">
+    <button type="button" id="btnSaveSeatMap" class="adm-btn-primary adm-btn-full-xs">
         <i class="bi bi-save"></i> Lưu Sơ Đồ Ghế
     </button>
 </div>
@@ -129,7 +136,7 @@
                                     }
                                 </div>
                             }
-                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1 js-apply-row" data-row="@r" title="Áp dụng công cụ cho cả hàng @rowChar">Hàng @rowChar</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1 flex-shrink-0 text-nowrap js-apply-row" data-row="@r" title="Áp dụng công cụ cho cả hàng @rowChar">Hàng @rowChar</button>
                         </div>
                     }
                 </div>

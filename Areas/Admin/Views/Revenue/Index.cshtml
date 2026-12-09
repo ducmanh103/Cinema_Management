@@ -19,7 +19,7 @@
 
     <div class="d-flex flex-wrap align-items-center gap-2">
         <form method="get" asp-action="Index" class="d-flex align-items-center gap-2 m-0">
-            <label class="text-white-50 small fw-bold">Năm:</label>
+            <label class="text-white-50 small fw-bold text-nowrap">Năm:</label>
             <select name="year" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="this.form.submit()">
                 @foreach (var y in availableYears)
                 {
@@ -27,14 +27,14 @@
                 }
             </select>
         </form>
-        <a asp-action="ExportCsv" asp-route-year="@selectedYear" class="btn btn-sm btn-outline-success rounded-3 fw-semibold">
+        <a asp-action="ExportCsv" asp-route-year="@selectedYear" class="btn btn-sm btn-outline-success rounded-3 fw-semibold adm-btn-full-xs">
             <i class="bi bi-file-earmark-spreadsheet me-1"></i> Xuất CSV (Excel)
         </a>
     </div>
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small">Doanh Thu Toàn Hệ Thống</div>
@@ -43,7 +43,7 @@
             <div class="adm-kpi-icon" style="background:rgba(245,185,66,0.16);color:#F5B942;"><i class="bi bi-coin"></i></div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small">Doanh Thu Năm @selectedYear</div>
@@ -52,7 +52,7 @@
             <div class="adm-kpi-icon" style="background:rgba(16,185,129,0.16);color:#34D399;"><i class="bi bi-calendar-check"></i></div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small">Doanh Thu Combo F&amp;B (@selectedYear)</div>
@@ -61,7 +61,7 @@
             <div class="adm-kpi-icon" style="background:rgba(56,189,248,0.16);color:#38BDF8;"><i class="bi bi-cup-straw"></i></div>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="col-12 col-sm-6 col-xl-3">
         <div class="adm-kpi-card">
             <div>
                 <div class="text-white-50 small">Tổng Vé Đã Thanh Toán</div>
@@ -74,29 +74,31 @@
 
 <!-- Chart + Top Movies -->
 <div class="row g-4 mb-4">
-    <div class="col-lg-7">
+    <div class="col-12 col-lg-7">
         <div class="adm-card h-100">
             <h5 class="text-white fw-bold mb-3">Biểu Đồ Doanh Thu 12 Tháng (@selectedYear)</h5>
-            <canvas id="revenueChartCanvas" height="240"></canvas>
+            <div class="position-relative w-100" style="height:clamp(220px, 38vw, 320px);">
+                <canvas id="revenueChartCanvas"></canvas>
+            </div>
         </div>
     </div>
 
-    <div class="col-lg-5">
+    <div class="col-12 col-lg-5">
         <div class="adm-card h-100">
             <h5 class="text-white fw-bold mb-3">Top Phim Doanh Thu Cao Nhất (@selectedYear)</h5>
             <div class="d-flex flex-column gap-2">
                 @foreach (var m in topMovies.Take(6))
                 {
-                    <div class="d-flex align-items-center justify-content-between p-2" style="background:#121620;border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
-                        <div class="d-flex align-items-center gap-3">
-                            <img src="@m.PosterUrl" alt="@m.MovieTitle" style="width:40px;height:54px;object-fit:cover;border-radius:6px;"
+                    <div class="d-flex align-items-center justify-content-between gap-2 p-2" style="background:#121620;border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
+                        <div class="d-flex align-items-center gap-2 gap-sm-3 flex-grow-1" style="min-width:0;">
+                            <img src="@m.PosterUrl" alt="@m.MovieTitle" class="flex-shrink-0" style="width:40px;height:54px;object-fit:cover;border-radius:6px;"
                                  onerror="this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=200'" />
-                            <div>
-                                <div class="text-white fw-bold small">@m.MovieTitle</div>
+                            <div style="min-width:0;">
+                                <div class="text-white fw-bold small text-truncate">@m.MovieTitle</div>
                                 <div class="text-white-50" style="font-size:0.74rem;">@m.TicketCount vé</div>
                             </div>
                         </div>
-                        <div class="fw-bold small text-warning font-monospace">@m.TotalRevenue.ToString("N0") ₫</div>
+                        <div class="fw-bold small text-warning font-monospace flex-shrink-0 text-nowrap">@m.TotalRevenue.ToString("N0") ₫</div>
                     </div>
                 }
             </div>
@@ -106,60 +108,66 @@
 
 <!-- Breakdown Row: Theater / RoomType / Channel -->
 <div class="row g-4">
-    <div class="col-lg-5">
+    <div class="col-12 col-lg-5">
         <div class="adm-card h-100">
             <h6 class="text-white fw-bold mb-3"><i class="bi bi-buildings text-warning me-2"></i>Theo Cụm Rạp (@selectedYear)</h6>
-            <table class="table table-dark-glass align-middle mb-0 small">
-                <thead><tr><th>Cụm Rạp</th><th class="text-end">Số Vé</th><th class="text-end">Doanh Thu Vé</th></tr></thead>
-                <tbody>
-                    @foreach (var row in byTheater)
-                    {
-                        <tr>
-                            <td class="text-white fw-semibold">@row.TheaterName</td>
-                            <td class="text-end text-info">@row.TicketCount</td>
-                            <td class="text-end text-warning fw-bold">@row.TotalRevenue.ToString("N0") ₫</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-responsive">
+                <table class="table table-dark-glass align-middle mb-0 small">
+                    <thead><tr><th>Cụm Rạp</th><th class="text-end text-nowrap">Số Vé</th><th class="text-end text-nowrap">Doanh Thu Vé</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in byTheater)
+                        {
+                            <tr>
+                                <td class="text-white fw-semibold">@row.TheaterName</td>
+                                <td class="text-end text-info text-nowrap">@row.TicketCount</td>
+                                <td class="text-end text-warning fw-bold text-nowrap">@row.TotalRevenue.ToString("N0") ₫</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
-    <div class="col-lg-4">
+    <div class="col-12 col-md-6 col-lg-4">
         <div class="adm-card h-100">
             <h6 class="text-white fw-bold mb-3"><i class="bi bi-badge-4k text-danger me-2"></i>Theo Loại Phòng (@selectedYear)</h6>
-            <table class="table table-dark-glass align-middle mb-0 small">
-                <thead><tr><th>Định Dạng</th><th class="text-end">Số Vé</th><th class="text-end">Doanh Thu Vé</th></tr></thead>
-                <tbody>
-                    @foreach (var row in byRoomType)
-                    {
-                        <tr>
-                            <td class="text-white fw-semibold">@row.RoomTypeLabel</td>
-                            <td class="text-end text-info">@row.TicketCount</td>
-                            <td class="text-end text-warning fw-bold">@row.TotalRevenue.ToString("N0") ₫</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-responsive">
+                <table class="table table-dark-glass align-middle mb-0 small">
+                    <thead><tr><th>Định Dạng</th><th class="text-end text-nowrap">Số Vé</th><th class="text-end text-nowrap">Doanh Thu Vé</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in byRoomType)
+                        {
+                            <tr>
+                                <td class="text-white fw-semibold">@row.RoomTypeLabel</td>
+                                <td class="text-end text-info text-nowrap">@row.TicketCount</td>
+                                <td class="text-end text-warning fw-bold text-nowrap">@row.TotalRevenue.ToString("N0") ₫</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
-    <div class="col-lg-3">
+    <div class="col-12 col-md-6 col-lg-3">
         <div class="adm-card h-100">
             <h6 class="text-white fw-bold mb-3"><i class="bi bi-pc-display-horizontal text-success me-2"></i>Kênh Bán (@selectedYear)</h6>
-            <table class="table table-dark-glass align-middle mb-0 small">
-                <thead><tr><th>Kênh</th><th class="text-end">Đơn</th><th class="text-end">Tổng Thu</th></tr></thead>
-                <tbody>
-                    @foreach (var row in byChannel)
-                    {
-                        <tr>
-                            <td class="text-white fw-semibold">@row.Channel</td>
-                            <td class="text-end text-info">@row.OrderCount</td>
-                            <td class="text-end text-success fw-bold">@row.TotalRevenue.ToString("N0") ₫</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+            <div class="table-responsive">
+                <table class="table table-dark-glass align-middle mb-0 small">
+                    <thead><tr><th>Kênh</th><th class="text-end text-nowrap">Đơn</th><th class="text-end text-nowrap">Tổng Thu</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in byChannel)
+                        {
+                            <tr>
+                                <td class="text-white fw-semibold">@row.Channel</td>
+                                <td class="text-end text-info text-nowrap">@row.OrderCount</td>
+                                <td class="text-end text-success fw-bold text-nowrap">@row.TotalRevenue.ToString("N0") ₫</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
@@ -189,6 +197,7 @@
                 },
                 options: {
                     responsive: true,
+                    maintainAspectRatio: false,
                     plugins: {
                         legend: { labels: { color: '#F3EFE6' } }
                     },

@@ -11,7 +11,7 @@
             <h5 class="adm-card-title mb-1"><i class="bi bi-cup-straw text-warning me-2"></i>Quản Lý Combo Bắp & Nước (F&amp;B)</h5>
             <p class="adm-card-sub mb-0">Cấu hình danh mục đồ ăn thức uống áp dụng đồng bộ cho đặt vé Online và quầy bán POS.</p>
         </div>
-        <button type="button" class="btn btn-warning text-dark fw-bold" onclick="openComboModal()">
+        <button type="button" class="btn btn-warning text-dark fw-bold adm-btn-full-xs" onclick="openComboModal()">
             <i class="bi bi-plus-circle me-1"></i> Thêm Combo Mới
         </button>
     </div>
@@ -54,10 +54,10 @@
                             <td>
                                 <span class="badge bg-info bg-opacity-25 text-info">@item.Category</span>
                             </td>
-                            <td class="text-end fw-bold text-warning">@item.Price.ToString("N0") VNĐ</td>
+                            <td class="text-end fw-bold text-warning text-nowrap">@item.Price.ToString("N0") VNĐ</td>
                             <td class="text-center font-monospace">@sold</td>
                             <td class="text-center font-monospace text-white-50">@item.DisplayOrder</td>
-                            <td class="text-center">
+                            <td class="text-center text-nowrap">
                                 @if (item.IsActive)
                                 {
                                     <span class="badge bg-success bg-opacity-25 text-success">Đang mở bán</span>
@@ -108,7 +108,7 @@
 
 <!-- Create / Edit Combo Modal -->
 <div class="modal fade" id="comboModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content bg-dark text-white border border-secondary">
             <form asp-action="SaveCombo" method="post">
                 @Html.AntiForgeryToken()
@@ -127,11 +127,11 @@
                         <textarea name="description" id="comboDesc" rows="2" class="form-control bg-black text-white border-secondary" maxlength="500" placeholder="1 Bắp ngọt/phô mai + 1 Pepsi lớn..."></textarea>
                     </div>
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label small fw-semibold">Giá bán (VNĐ) <span class="text-danger">*</span></label>
                             <input type="number" name="price" id="comboPrice" class="form-control bg-black text-white border-secondary" required min="0" step="1000" value="79000" />
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label small fw-semibold">Phân loại</label>
                             <select name="category" id="comboCategory" class="form-select bg-black text-white border-secondary">
                                 <option value="Combo">Combo</option>
@@ -141,11 +141,11 @@
                         </div>
                     </div>
                     <div class="row g-3 mb-3">
-                        <div class="col-md-8">
+                        <div class="col-12 col-sm-8">
                             <label class="form-label small fw-semibold">URL Hình ảnh (tùy chọn)</label>
                             <input type="text" name="imageUrl" id="comboImg" class="form-control bg-black text-white border-secondary" maxlength="500" placeholder="/images/combos/..." />
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-12 col-sm-4">
                             <label class="form-label small fw-semibold">Thứ tự</label>
                             <input type="number" name="displayOrder" id="comboOrder" class="form-control bg-black text-white border-secondary" value="0" />
                         </div>

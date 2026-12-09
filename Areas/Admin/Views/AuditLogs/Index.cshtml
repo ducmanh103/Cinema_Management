@@ -23,7 +23,7 @@
     </div>
 
     <form method="get" asp-action="Index" class="row g-2 align-items-end mb-4">
-        <div class="col-md-2">
+        <div class="col-12 col-sm-6 col-lg-2">
             <label class="form-label">Hành động</label>
             <select name="actionFilter" class="form-select">
                 <option value="">-- Tất cả --</option>
@@ -33,23 +33,23 @@
                 }
             </select>
         </div>
-        <div class="col-md-2">
+        <div class="col-12 col-sm-6 col-lg-2">
             <label class="form-label">Người thực hiện</label>
             <input type="text" name="actor" value="@actor" class="form-control" placeholder="Username..." />
         </div>
-        <div class="col-md-3">
+        <div class="col-12 col-lg-2">
             <label class="form-label">Từ khóa chi tiết / IP</label>
             <input type="text" name="search" value="@search" class="form-control" placeholder="Mã đơn, phòng, IP..." />
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-lg-2">
             <label class="form-label">Từ ngày</label>
             <input type="date" name="fromDate" value="@fromDate" class="form-control" />
         </div>
-        <div class="col-md-2">
+        <div class="col-6 col-lg-2">
             <label class="form-label">Đến ngày</label>
             <input type="date" name="toDate" value="@toDate" class="form-control" />
         </div>
-        <div class="col-md-1 d-flex gap-1">
+        <div class="col-12 col-lg-2 d-flex gap-1">
             <button type="submit" class="btn btn-primary w-100 fw-semibold">Lọc</button>
         </div>
     </form>
@@ -111,7 +111,7 @@
 
     @if (totalPages > 1)
     {
-        <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top border-secondary border-opacity-25">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top border-secondary border-opacity-25">
             <span class="small text-white-50">Trang @(page) / @totalPages</span>
             <div class="d-flex gap-1">
                 @for (int p = Math.Max(1, page - 2); p <= Math.Min(totalPages, page + 2); p++)

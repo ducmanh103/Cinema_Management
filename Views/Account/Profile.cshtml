@@ -28,34 +28,34 @@
                         <span>Mã TV #@Model.UserId.ToString("D4")</span>
                     </div>
 
-                    <div class="p-4">
+                    <div class="p-3 p-sm-4">
                         <div class="d-flex align-items-center gap-3 mb-4 pb-3" style="border-bottom:1px solid var(--border-glass);">
-                            <div class="d-flex align-items-center justify-content-center fw-bolder"
-                                 style="width:64px;height:64px;border-radius:14px;font-size:1.6rem;background:var(--primary);color:var(--text-main);">
+                            <div class="d-flex align-items-center justify-content-center fw-bolder flex-shrink-0"
+                                 style="width:60px;height:60px;border-radius:14px;font-size:1.5rem;background:var(--primary);color:var(--text-main);">
                                 @initial
                             </div>
-                            <div>
-                                <h4 class="fw-bold mb-1" style="color:var(--text-main);font-size:1.2rem;">@Model.FullName</h4>
-                                <div style="font-size:0.82rem;color:var(--gold);font-weight:600;">
+                            <div style="min-width:0;">
+                                <h4 class="fw-bold mb-1 text-truncate" style="color:var(--text-main);font-size:1.15rem;">@Model.FullName</h4>
+                                <div class="text-truncate" style="font-size:0.82rem;color:var(--gold);font-weight:600;">
                                     @@@Model.Username &bull; @Model.RoleName
                                 </div>
                             </div>
                         </div>
 
                         <div class="row g-0 mb-4" style="border:1px solid var(--border-glass-strong);background:#0f1117;border-radius:12px;overflow:hidden;">
-                            <div class="col-6 p-3" style="border-right:1px solid var(--border-glass);">
+                            <div class="col-6 p-2 p-sm-3" style="border-right:1px solid var(--border-glass);min-width:0;">
                                 <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">Số vé đã đặt</div>
-                                <div class="fw-bold mt-1" style="font-size:1.45rem;color:var(--text-main);">@Model.TotalTickets</div>
+                                <div class="fw-bold mt-1" style="font-size:1.35rem;color:var(--text-main);">@Model.TotalTickets</div>
                             </div>
-                            <div class="col-6 p-3">
+                            <div class="col-6 p-2 p-sm-3" style="min-width:0;">
                                 <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">Tổng chi tiêu</div>
-                                <div class="fw-bold mt-1" style="font-size:1.15rem;color:var(--gold);">@Model.TotalSpent.ToString("N0")đ</div>
+                                <div class="fw-bold mt-1" style="font-size:1.1rem;color:var(--gold);word-break:break-word;">@Model.TotalSpent.ToString("N0")đ</div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="p-4 pt-0">
+                <div class="p-3 p-sm-4 pt-0">
                     <a asp-controller="Booking" asp-action="MyTickets" class="ch-auth-btn-primary">
                         <i class="bi bi-qr-code-scan"></i>
                         <span>Xem vé đã đặt</span>
@@ -71,7 +71,7 @@
                     <span><i class="bi bi-person-lines-fill me-1"></i> Thông tin cá nhân</span>
                     <span>Cập nhật hồ sơ</span>
                 </div>
-                <div class="p-4">
+                <div class="p-3 p-sm-4">
                     <form asp-action="UpdateProfile" method="post">
                         @Html.AntiForgeryToken()
                         <div class="row g-3">

@@ -12,7 +12,7 @@
             Hạng: <strong class="text-warning">@Model.Tier</strong> • Giá cơ sở cụm rạp: <strong class="text-info">@Model.BasePrice.ToString("N0") ₫</strong> • @Model.Address
         </div>
     </div>
-    <button type="button" class="adm-btn-primary" id="btnNewRoom">
+    <button type="button" class="adm-btn-primary adm-btn-full-xs" id="btnNewRoom">
         <i class="bi bi-plus-lg"></i> Thêm Phòng Chiếu
     </button>
 </div>
@@ -35,7 +35,7 @@
         var rtDisplay = CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(r.RoomType);
         var rtColor = r.RoomType == "IMAX" ? "#FF2E55" : (r.RoomType == "DolbyAtmos" ? "#F59E0B" : (r.RoomType == "3D" ? "#38BDF8" : "#94A3B8"));
 
-        <div class="col-md-6 col-xl-4">
+        <div class="col-12 col-md-6 col-xl-4">
             <div class="adm-card h-100 d-flex flex-column justify-content-between">
                 <div>
                     <div class="d-flex align-items-center justify-content-between mb-2">
@@ -89,7 +89,7 @@
 
 <!-- Room Modal -->
 <div class="modal fade" id="roomModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <form asp-action="SaveRoom" method="post">
                 @Html.AntiForgeryToken()
@@ -105,7 +105,7 @@
                         <input type="text" name="roomName" id="rmName" class="form-control" required placeholder="Phòng 1 (IMAX)..." />
                     </div>
                     <div class="row g-2 mb-3">
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Định Dạng Phòng</label>
                             <select name="roomType" id="rmType" class="form-select">
                                 <option value="Standard2D">2D Tiêu Chuẩn (+0đ)</option>
@@ -115,17 +115,17 @@
                                 <option value="4DX">4DX Motion (+80,000đ)</option>
                             </select>
                         </div>
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Phụ Thu Phòng (VNĐ)</label>
                             <input type="number" name="priceSurcharge" id="rmSurcharge" step="5000" min="0" class="form-control" required />
                         </div>
                     </div>
                     <div class="row g-2 mb-3" id="rmGridRow">
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Số Hàng (Tạo mới)</label>
                             <input type="number" name="rowCount" value="6" min="2" max="20" class="form-control" />
                         </div>
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Số Cột (Tạo mới)</label>
                             <input type="number" name="colCount" value="10" min="4" max="24" class="form-control" />
                         </div>

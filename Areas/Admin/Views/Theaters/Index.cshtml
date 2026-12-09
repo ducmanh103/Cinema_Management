@@ -27,7 +27,7 @@
             <h5 class="adm-card-title mb-1"><i class="bi bi-buildings text-warning me-2"></i>Hệ Thống Cụm Rạp &amp; Giá Cơ Sở</h5>
             <p class="adm-card-sub mb-0">Cấu hình hạng cụm rạp (Flagship/Standard/Regional), giá nền từng rạp và quản lý phòng chiếu, sơ đồ ghế</p>
         </div>
-        <button type="button" class="adm-btn-primary" id="btnNewTheater">
+        <button type="button" class="adm-btn-primary adm-btn-full-xs" id="btnNewTheater">
             <i class="bi bi-plus-lg"></i> Thêm Cụm Rạp
         </button>
     </div>
@@ -117,7 +117,7 @@
             <h5 class="adm-card-title mb-1"><i class="bi bi-sliders text-info me-2"></i>Quy Tắc Phụ Thu &amp; Định Giá Động</h5>
             <p class="adm-card-sub mb-0">Công thức tự động: Giá nền cụm rạp + Phụ thu phòng (IMAX/Dolby/3D) + Khung giờ + Cuối tuần + Hạng ghế (VIP/Couple)</p>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3 fw-semibold" id="btnNewRule">
+        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3 fw-semibold adm-btn-full-xs" id="btnNewRule">
             <i class="bi bi-plus-circle me-1"></i> Thêm Quy Tắc Giá
         </button>
     </div>
@@ -183,7 +183,7 @@
 
 <!-- Modal Theater -->
 <div class="modal fade" id="theaterModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <form asp-action="SaveTheater" method="post">
                 @Html.AntiForgeryToken()
@@ -198,11 +198,11 @@
                         <input type="text" name="theaterName" id="thName" class="form-control" required />
                     </div>
                     <div class="row g-2 mb-3">
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Thành Phố</label>
                             <input type="text" name="city" id="thCity" class="form-control" placeholder="TP.HCM, Hà Nội..." />
                         </div>
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Hạng Cụm Rạp</label>
                             <select name="tier" id="thTier" class="form-select">
                                 <option value="Flagship">Flagship (Trung tâm)</option>
@@ -216,11 +216,11 @@
                         <input type="text" name="address" id="thAddress" class="form-control" />
                     </div>
                     <div class="row g-2 align-items-end">
-                        <div class="col-7">
+                        <div class="col-12 col-sm-7">
                             <label class="form-label">Giá Vé Cơ Sở (VNĐ)</label>
                             <input type="number" name="basePrice" id="thBasePrice" min="30000" step="5000" class="form-control" required />
                         </div>
-                        <div class="col-5">
+                        <div class="col-12 col-sm-5">
                             <div class="form-check form-switch mb-2">
                                 <input class="form-check-input" type="checkbox" name="isActive" id="thActive" value="true" checked />
                                 <label class="form-check-label" for="thActive">Đang hoạt động</label>
@@ -239,7 +239,7 @@
 
 <!-- Modal Pricing Rule -->
 <div class="modal fade" id="ruleModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <form asp-action="SavePricingRule" method="post">
                 @Html.AntiForgeryToken()
@@ -254,7 +254,7 @@
                         <input type="text" name="name" id="rlName" class="form-control" required />
                     </div>
                     <div class="row g-2 mb-3">
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Cụm Rạp (Để trống = Tất cả)</label>
                             <select name="theaterId" id="rlTheater" class="form-select">
                                 <option value="">-- Toàn hệ thống --</option>
@@ -264,7 +264,7 @@
                                 }
                             </select>
                         </div>
-                        <div class="col-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label">Loại Phòng</label>
                             <select name="roomType" id="rlRoomType" class="form-select">
                                 <option value="">-- Mọi loại phòng --</option>
@@ -277,7 +277,7 @@
                         </div>
                     </div>
                     <div class="row g-2 mb-3">
-                        <div class="col-4">
+                        <div class="col-12 col-sm-4">
                             <label class="form-label">Hạng Ghế</label>
                             <select name="seatType" id="rlSeatType" class="form-select">
                                 <option value="">(Mức suất chiếu)</option>
@@ -286,7 +286,7 @@
                                 <option value="Couple">Couple</option>
                             </select>
                         </div>
-                        <div class="col-4">
+                        <div class="col-6 col-sm-4">
                             <label class="form-label">Loại Ngày</label>
                             <select name="dayType" id="rlDayType" class="form-select">
                                 <option value="All">All</option>
@@ -294,7 +294,7 @@
                                 <option value="Weekend">Weekend</option>
                             </select>
                         </div>
-                        <div class="col-4">
+                        <div class="col-6 col-sm-4">
                             <label class="form-label">Khung Giờ</label>
                             <select name="timeSlot" id="rlTimeSlot" class="form-select">
                                 <option value="All">All</option>

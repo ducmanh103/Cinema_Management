@@ -396,6 +396,36 @@ internal static class Program
             var qs2 = HttpUtility.ParseQueryString(new Uri(url2).Query);
             AssertEqual("20261209100512", qs2["vnp_ExpireDate"], "Explicit ExpireDate must be preserved.");
         });
+
+        Test("VnPay_02_ReturnUrlIncludesPathBaseAndGuardsPastExpire", () =>
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["VnPay:TmnCode"] = "CGXZLS0Z",
+                    ["VnPay:HashSecret"] = "XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN",
+                    ["VnPay:BaseUrl"] = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+                })
+                .Build();
+            var vnPay = new VnPayService(config, Options.Create(new BookingOptions { HoldTimeoutMinutes = 5 }));
+            var ctx = new DefaultHttpContext();
+            ctx.Request.Scheme = "https";
+            ctx.Request.Host = new HostString("cinemahubvn.io.vn");
+            ctx.Request.PathBase = new PathString("/cinema");
+
+            var created = new DateTime(2026, 12, 9, 10, 0, 0, DateTimeKind.Unspecified);
+            var url = vnPay.CreatePaymentUrl(ctx, new VnPaymentRequestModel
+            {
+                OrderId = "103",
+                Amount = 200000m,
+                CreatedDate = created,
+                ExpireDate = created.AddMinutes(-2) // Guard: must fall back to CreatedDate + 5m
+            });
+
+            var qs = HttpUtility.ParseQueryString(new Uri(url).Query);
+            AssertEqual("https://cinemahubvn.io.vn/cinema/Payment/VnpayReturn", qs["vnp_ReturnUrl"], "ReturnUrl must preserve PathBase.");
+            AssertEqual("20261209100500", qs["vnp_ExpireDate"], "Past ExpireDate must guard to CreatedDate + 5 minutes.");
+        });
     }
 
     private static void RunEmailMimeTests()
