@@ -53,7 +53,8 @@ static void LoadDotEnvIfPresent(string filePath)
         ["RECAPTCHA_SITE_KEY"] = "Recaptcha__SiteKey",
         ["RECAPTCHA_SECRET_KEY"] = "Recaptcha__SecretKey",
         ["QR_HMAC_SECRET"] = "Security__QrSecret",
-        ["PII_MASTER_KEY"] = "Security__PiiMasterKey"
+        ["PII_MASTER_KEY"] = "Security__PiiMasterKey",
+        ["BLIND_INDEX_KEY"] = "Security__BlindIndexKey"
     };
 
     foreach (var rawLine in File.ReadAllLines(filePath))
@@ -124,13 +125,17 @@ try
         });
     });
 
-    // Hardening Antiforgery Cookie (tự động bật cờ Secure khi truy cập qua HTTPS, vẫn hoạt động qua HTTP IP VPS)
+    var cookieSecurePolicy = builder.Environment.IsProduction()
+        ? CookieSecurePolicy.Always
+        : CookieSecurePolicy.SameAsRequest;
+
+    // Hardening Antiforgery Cookie
     builder.Services.AddAntiforgery(options =>
     {
         options.Cookie.Name = ".CinemaHub.Antiforgery";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SecurePolicy = cookieSecurePolicy;
         options.HeaderName = "RequestVerificationToken";
     });
 
@@ -146,7 +151,7 @@ try
         options.Cookie.HttpOnly = true;
         options.Cookie.IsEssential = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SecurePolicy = cookieSecurePolicy;
     });
 
     // ================================
@@ -297,6 +302,7 @@ try
     Directory.CreateDirectory(keysFolder);
     builder.Services.AddDataProtection()
         .PersistKeysToFileSystem(new DirectoryInfo(keysFolder))
+        .SetDefaultKeyLifetime(TimeSpan.FromDays(90))
         .SetApplicationName("CinemaHub");
 
     // ================================
@@ -312,7 +318,7 @@ try
         options.Cookie.Name = ".CinemaHub.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SecurePolicy = cookieSecurePolicy;
         options.LoginPath = "/Account/Login";
         options.LogoutPath = "/Account/Logout";
         options.AccessDeniedPath = "/Account/AccessDenied";
@@ -397,7 +403,7 @@ try
         options.Cookie.Name = ".CinemaHub.External";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SecurePolicy = cookieSecurePolicy;
         options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
     });
 
@@ -466,14 +472,32 @@ try
     var app = builder.Build();
     // ================================
 
-    // Cấu hình ForwardedHeaders tin cậy Reverse Proxy Nginx + CDN trong mạng Docker
+    var qrService = app.Services.GetRequiredService<IQrTicketService>();
+    if (piiInstance.IsUsingDefaultKey || qrService.IsUsingDefaultSecret)
+    {
+        if (builder.Configuration.GetValue<bool>("Security:RequireExplicitSecrets"))
+        {
+            throw new InvalidOperationException("Thiếu Security:PiiMasterKey / Security:QrSecret khi Security:RequireExplicitSecrets đang bật.");
+        }
+        if (app.Environment.IsProduction())
+        {
+            Log.Error("⚠️ CẢNH BÁO BẢO MẬT: Production đang dùng khóa mặc định (PiiDefault={PiiDefault}, QrDefault={QrDefault}). Hãy cấu hình PII_MASTER_KEY và QR_HMAC_SECRET riêng!", piiInstance.IsUsingDefaultKey, qrService.IsUsingDefaultSecret);
+        }
+        else
+        {
+            Log.Warning("ℹ️ Đang chạy môi trường {Env} với khóa fallback nội bộ (PiiDefault={PiiDefault}, QrDefault={QrDefault}).", app.Environment.EnvironmentName, piiInstance.IsUsingDefaultKey, qrService.IsUsingDefaultSecret);
+        }
+    }
+
+    // Cấu hình ForwardedHeaders chỉ tin cậy loopback và dải IP nội bộ Docker/LAN RFC1918
     var forwardedOptions = new ForwardedHeadersOptions
     {
         ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-        ForwardLimit = null
+        ForwardLimit = 2
     };
-    forwardedOptions.KnownNetworks.Clear();
-    forwardedOptions.KnownProxies.Clear();
+    forwardedOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+    forwardedOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+    forwardedOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
     app.UseForwardedHeaders(forwardedOptions);
 
     // Đảm bảo khi truy cập qua tên miền (ví dụ cinemahubvn.io.vn đi qua CDN về cổng 80), Scheme luôn là https cho Google OAuth & Cookie
@@ -505,6 +529,9 @@ try
     // ================================
     app.Use(async (context, next) =>
     {
+        var cspNonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        context.Items["CspNonce"] = cspNonce;
+
         var headers = context.Response.Headers;
         headers["X-Content-Type-Options"] = "nosniff";
         headers["X-Frame-Options"] = "SAMEORIGIN";
@@ -519,7 +546,9 @@ try
             "default-src 'self'; " +
             "object-src 'none'; " +
             "base-uri 'self'; " +
-            "script-src 'self' https://cdn.jsdelivr.net https://cdn.datatables.net https://code.jquery.com https://cdnjs.cloudflare.com https://www.google.com https://www.gstatic.com 'unsafe-inline'; " +
+            $"script-src 'self' 'nonce-{cspNonce}' https://cdn.jsdelivr.net https://cdn.datatables.net https://code.jquery.com https://cdnjs.cloudflare.com https://www.google.com https://www.gstatic.com; " +
+            $"script-src-elem 'self' 'nonce-{cspNonce}' https://cdn.jsdelivr.net https://cdn.datatables.net https://code.jquery.com https://cdnjs.cloudflare.com https://www.google.com https://www.gstatic.com; " +
+            "script-src-attr 'unsafe-inline'; " +
             "style-src 'self' https://cdn.jsdelivr.net https://cdn.datatables.net https://cdnjs.cloudflare.com https://fonts.googleapis.com 'unsafe-inline'; " +
             "font-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com data:; " +
             "img-src 'self' data: https:; " +

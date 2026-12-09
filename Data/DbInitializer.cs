@@ -418,16 +418,27 @@ namespace CinemaManagement.Data
                     Log.Information("ℹ️ Tài khoản admin đã tồn tại. Bảo lưu toàn vẹn mật khẩu và trạng thái quản trị viên.");
                 }
 
-                // Tự động tính toán EmailHash cho các tài khoản cũ trong DB
-                var usersMissingHash = context.Users.Where(u => u.EmailHash == null && u.Email != null).ToList();
-                if (usersMissingHash.Count > 0)
+                // Tự động đồng bộ EmailHash & migrate PII khi xoay khóa PII_MASTER_KEY
+                var allUsersWithEmail = context.Users.Where(u => u.Email != null).ToList();
+                int rotatedCount = 0;
+                foreach (var u in allUsersWithEmail)
                 {
-                    foreach (var u in usersMissingHash)
+                    var expectedHash = piiService.ComputeEmailHash(u.Email);
+                    if (!string.Equals(u.EmailHash, expectedHash, StringComparison.Ordinal))
                     {
-                        u.EmailHash = piiService.ComputeEmailHash(u.Email);
+                        u.EmailHash = expectedHash;
+                        context.Entry(u).Property(x => x.Email).IsModified = true;
+                        if (u.FullName != null)
+                        {
+                            context.Entry(u).Property(x => x.FullName).IsModified = true;
+                        }
+                        rotatedCount++;
                     }
+                }
+                if (rotatedCount > 0)
+                {
                     context.SaveChanges();
-                    Log.Information("🔐 Đã đồng bộ EmailHash mã hóa cho {Count} tài khoản người dùng.", usersMissingHash.Count);
+                    Log.Information("🔐 Đã đồng bộ EmailHash & mã hóa lại PII cho {Count} tài khoản người dùng.", rotatedCount);
                 }
 
                 Log.Information("✅ PostgreSQL schema (TIMESTAMPTZ + Auth + DataProtection) đã sẵn sàng.");

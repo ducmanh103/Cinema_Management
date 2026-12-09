@@ -74,6 +74,7 @@ namespace CinemaManagement.Services
 
     public interface IQrTicketService
     {
+        bool IsUsingDefaultSecret { get; }
         string GenerateBookingCode();
         string ComputeSignature(string bookingCode);
         string BuildQrPayload(string bookingCode, string signature);

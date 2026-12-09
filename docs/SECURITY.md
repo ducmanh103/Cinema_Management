@@ -103,3 +103,13 @@ CinemaHub được xây dựng trên nguyên tắc **Zero Trust** và kiến tr�
    - *Quyền xoá dữ liệu (Right to Erasure):* Áp dụng Soft Delete + Anonymization (ẩn danh hoá vĩnh viễn tên và email thành `Deleted_User_XXX` và `deleted_user_XXX@cinemahub.local`).
 4. **Trang Chính sách Quyền riêng tư Công khai:** Đã triển khai tại URL `https://cinemahubvn.io.vn/Home/Privacy`.
 
+---
+
+## 6. NÂNG CẤP BẢO MẬT BỔ SUNG (HARDENING 2026)
+
+- **Đồng bộ & Xoay khóa PII (`PII_MASTER_KEY`):** `PiiEncryptionService` đọc đúng `Security:PiiMasterKey` / `PII_MASTER_KEY`, hỗ trợ giải mã ngược khóa cũ để xoay khóa liền mạch tại `DbInitializer`, đồng thời cảnh báo/chặn khởi động (`Security:RequireExplicitSecrets`) nếu dùng khóa fallback ở Production.
+- **CSP Nonce theo từng Request:** `CspNonceTagHelper` gắn `nonce` ngẫu nhiên vào thẻ `<script>`, loại bỏ `'unsafe-inline'` khỏi `script-src` / `script-src-elem`.
+- **Google reCAPTCHA v2 Toàn Diện:** Áp dụng trên cả Đăng ký (`/Account/Register`), Đăng nhập Khách (`/Account/Login`), Đăng nhập Quản trị (`/Admin/Account/Login`) và Quên mật khẩu (`/Account/ForgotPassword`).
+- **Xác thực SignalR & Hardening Proxy/Cookie:** `SeatHub` gắn `[Authorize]` + kiểm tra `showtimeId > 0`; `ForwardedHeaders` chỉ tin cậy loopback và dải mạng Docker/LAN RFC1918; Cookie tự động nâng `CookieSecurePolicy.Always` ở Production; `/app/dp_keys` khóa quyền `chmod 700` kèm `SetDefaultKeyLifetime(90d)`.
+- **CI/CD Security Gate & Backup Mã hóa:** NuGet vulnerable scan và Gitleaks chạy ở chế độ hard-fail chặn deploy khi có lỗ hổng hoặc lộ bí mật; script `scripts/backup-postgres-encrypted.sh` sao lưu PostgreSQL mã hóa AES-256-CBC lưu 14 ngày.
+

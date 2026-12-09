@@ -8,16 +8,31 @@ namespace CinemaManagement.Services
 {
     public class QrTicketService : IQrTicketService
     {
+        private const string LegacyDefaultSecret = "CinemaHub_Default_QR_HMAC_Key_Change_In_Prod_2026!";
         private readonly byte[] _secretKeyBytes;
+
+        public bool IsUsingDefaultSecret { get; }
 
         public QrTicketService(IConfiguration configuration)
         {
-            var rawSecret = configuration["Security:QrSecret"]
-                ?? Environment.GetEnvironmentVariable("QR_HMAC_SECRET")
-                ?? configuration["Security:PiiMasterKey"]
-                ?? Environment.GetEnvironmentVariable("PII_MASTER_KEY")
-                ?? "CinemaHub_Default_QR_HMAC_Key_Change_In_Prod_2026!";
+            string? configuredSecret = null;
+            foreach (var candidate in new[]
+            {
+                configuration["Security:QrSecret"],
+                Environment.GetEnvironmentVariable("QR_HMAC_SECRET"),
+                configuration["Security:PiiMasterKey"],
+                Environment.GetEnvironmentVariable("PII_MASTER_KEY")
+            })
+            {
+                if (!string.IsNullOrWhiteSpace(candidate) && !candidate.Trim().StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+                {
+                    configuredSecret = candidate.Trim();
+                    break;
+                }
+            }
 
+            IsUsingDefaultSecret = string.IsNullOrWhiteSpace(configuredSecret);
+            var rawSecret = IsUsingDefaultSecret ? LegacyDefaultSecret : configuredSecret!;
             _secretKeyBytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawSecret));
         }
 

@@ -27,7 +27,13 @@ jobs:
         run: dotnet restore "CINEMA_MANAGEMENT.csproj"
 
       - name: "Security scan: Check package vulnerabilities"
-        run: dotnet list "CINEMA_MANAGEMENT.csproj" package --vulnerable --include-transitive
+        run: |
+          OUTPUT=$(dotnet list "CINEMA_MANAGEMENT.csproj" package --vulnerable --include-transitive)
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -qE '^\s+>'; then
+            echo "::error::Vulnerable NuGet package(s) detected!"
+            exit 1
+          fi
 
       - name: Build
         run: dotnet build "CINEMA_MANAGEMENT.csproj" --no-restore --configuration Release
@@ -36,7 +42,6 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
 
       - name: Restore & Run Automated Tests
         run: |

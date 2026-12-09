@@ -966,13 +966,28 @@ namespace CinemaManagement.Controllers
 
         // GET: /Account/ForgotPassword
         [HttpGet]
-        public IActionResult ForgotPassword() => View();
+        public IActionResult ForgotPassword()
+        {
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
+            return View();
+        }
 
         // POST: /Account/ForgotPassword
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
         {
+            ViewBag.RecaptchaSiteKey = _recaptchaService.GetSiteKey();
+
+            var (recaptchaValid, recaptchaError) = await _recaptchaService.VerifyAsync(
+                Request.Form["g-recaptcha-response"].ToString(),
+                HttpContext.Connection.RemoteIpAddress?.ToString());
+            if (!recaptchaValid)
+            {
+                ModelState.AddModelError("", recaptchaError!);
+                return View(model);
+            }
+
             if (!ModelState.IsValid) return View(model);
 
             var emailLower = model.Email.Trim().ToLowerInvariant();

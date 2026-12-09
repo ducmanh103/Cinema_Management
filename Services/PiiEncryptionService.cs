@@ -9,24 +9,49 @@ namespace CinemaManagement.Services
     public class PiiEncryptionService : IPiiEncryptionService
     {
         private const string Prefix = "ENC:v1:";
+        private const string LegacyDefaultKey = "CinemaHub_SuperSecure_DefaultMasterKey_PII_AES256GCM_2026!";
+
         private readonly byte[] _key;
+        private readonly byte[]? _legacyKey;
         private readonly byte[] _hashKey;
         private readonly ILogger<PiiEncryptionService> _logger;
+
+        public bool IsUsingDefaultKey { get; }
 
         public PiiEncryptionService(IConfiguration config, ILogger<PiiEncryptionService> logger)
         {
             _logger = logger;
 
-            var rawKey = config["Security:PiiEncryptionKey"] 
-                ?? Environment.GetEnvironmentVariable("PII_ENCRYPTION_KEY")
-                ?? "CinemaHub_SuperSecure_DefaultMasterKey_PII_AES256GCM_2026!";
+            string? configuredKey = FirstConfiguredValue(
+                config["Security:PiiMasterKey"],
+                Environment.GetEnvironmentVariable("PII_MASTER_KEY"),
+                config["Security:PiiEncryptionKey"],
+                Environment.GetEnvironmentVariable("PII_ENCRYPTION_KEY"));
 
-            // Tạo key mã hoá 256-bit chuẩn từ secret
-            _key = SHA256.HashData(Encoding.UTF8.GetBytes(rawKey + "#CinemaHub_Enc_Pepper"));
+            IsUsingDefaultKey = string.IsNullOrWhiteSpace(configuredKey);
+            var rawKey = IsUsingDefaultKey ? LegacyDefaultKey : configuredKey!.Trim();
 
-            // Tạo key Blind Index tách biệt
-            _hashKey = SHA256.HashData(Encoding.UTF8.GetBytes(rawKey + "#CinemaHub_Hmac_Salt"));
+            var blindSeed = FirstConfiguredValue(
+                config["Security:BlindIndexKey"],
+                Environment.GetEnvironmentVariable("BLIND_INDEX_KEY")) ?? rawKey;
+
+            _key = DeriveAesKey(rawKey);
+            _legacyKey = IsUsingDefaultKey ? null : DeriveAesKey(LegacyDefaultKey);
+            _hashKey = SHA256.HashData(Encoding.UTF8.GetBytes(blindSeed + "#CinemaHub_Hmac_Salt"));
         }
+
+        private static string? FirstConfiguredValue(params string?[] candidates)
+        {
+            foreach (var c in candidates)
+            {
+                if (!string.IsNullOrWhiteSpace(c) && !c.Trim().StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+                    return c.Trim();
+            }
+            return null;
+        }
+
+        private static byte[] DeriveAesKey(string rawKey)
+            => SHA256.HashData(Encoding.UTF8.GetBytes(rawKey + "#CinemaHub_Enc_Pepper"));
 
         public string? Encrypt(string? plainText)
         {
@@ -85,25 +110,36 @@ namespace CinemaManagement.Services
                     return cipherText;
                 }
 
-                var nonce = new byte[12];
-                var tag = new byte[16];
-                var cipherBytes = new byte[data.Length - 12 - 16];
-
-                Buffer.BlockCopy(data, 0, nonce, 0, 12);
-                Buffer.BlockCopy(data, 12, tag, 0, 16);
-                Buffer.BlockCopy(data, 28, cipherBytes, 0, cipherBytes.Length);
-
-                var plainBytes = new byte[cipherBytes.Length];
-                using var aesGcm = new AesGcm(_key, 16);
-                aesGcm.Decrypt(nonce, cipherBytes, tag, plainBytes);
-
-                return Encoding.UTF8.GetString(plainBytes);
+                try
+                {
+                    return DecryptBytes(data, _key);
+                }
+                catch (CryptographicException) when (_legacyKey != null)
+                {
+                    return DecryptBytes(data, _legacyKey);
+                }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Lỗi khi giải mã PII");
                 return "[Dữ liệu mã hoá]";
             }
+        }
+
+        private static string DecryptBytes(byte[] data, byte[] key)
+        {
+            var nonce = new byte[12];
+            var tag = new byte[16];
+            var cipherBytes = new byte[data.Length - 12 - 16];
+
+            Buffer.BlockCopy(data, 0, nonce, 0, 12);
+            Buffer.BlockCopy(data, 12, tag, 0, 16);
+            Buffer.BlockCopy(data, 28, cipherBytes, 0, cipherBytes.Length);
+
+            var plainBytes = new byte[cipherBytes.Length];
+            using var aesGcm = new AesGcm(key, 16);
+            aesGcm.Decrypt(nonce, cipherBytes, tag, plainBytes);
+            return Encoding.UTF8.GetString(plainBytes);
         }
 
         public string? ComputeEmailHash(string? email)
@@ -117,4 +153,3 @@ namespace CinemaManagement.Services
         }
     }
 }
-

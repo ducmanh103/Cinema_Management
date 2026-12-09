@@ -10,6 +10,7 @@ using CinemaManagement.Models.ViewModels;
 using CinemaManagement.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace CinemaManagement.Tests;
@@ -547,6 +548,43 @@ internal static class Program
             AssertEqual(5, review.Rating, "Default MovieReview rating must be 5.");
             AssertTrue(review.IsVerifiedPurchase, "Default IsVerifiedPurchase must be true.");
             AssertTrue(!review.IsHidden, "Default IsHidden must be false.");
+        });
+
+        Test("Pii_01_MasterKeyAndLegacyKeyRotation", () =>
+        {
+            var legacyConfig = new ConfigurationBuilder().Build();
+            var legacySvc = new PiiEncryptionService(legacyConfig, NullLogger<PiiEncryptionService>.Instance);
+            AssertTrue(legacySvc.IsUsingDefaultKey, "Empty config should report IsUsingDefaultKey=true.");
+            var legacyCipher = legacySvc.Encrypt("khachhang@gmail.com");
+
+            var rotatedConfig = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Security:PiiMasterKey"] = "CustomRotatedMasterKey_2026_SecretValue!"
+                })
+                .Build();
+            var rotatedSvc = new PiiEncryptionService(rotatedConfig, NullLogger<PiiEncryptionService>.Instance);
+            AssertTrue(!rotatedSvc.IsUsingDefaultKey, "Configured Security:PiiMasterKey should set IsUsingDefaultKey=false.");
+            AssertEqual("khachhang@gmail.com", rotatedSvc.Decrypt(legacyCipher), "Rotated service must transparently decrypt legacy ciphertext.");
+
+            var freshCipher = rotatedSvc.Encrypt("newuser@gmail.com");
+            AssertEqual("newuser@gmail.com", rotatedSvc.Decrypt(freshCipher), "Rotated service round-trip decrypt mismatch.");
+        });
+
+        Test("Qr_04_ExplicitSecretFlag", () =>
+        {
+            var emptyConfig = new ConfigurationBuilder().Build();
+            var defaultQr = new QrTicketService(emptyConfig);
+            AssertTrue(defaultQr.IsUsingDefaultSecret, "Empty config should report IsUsingDefaultSecret=true.");
+
+            var explicitConfig = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Security:QrSecret"] = "Custom_QR_Hmac_Secret_Key_2026!"
+                })
+                .Build();
+            var customQr = new QrTicketService(explicitConfig);
+            AssertTrue(!customQr.IsUsingDefaultSecret, "Configured Security:QrSecret should set IsUsingDefaultSecret=false.");
         });
     }
 }

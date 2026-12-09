@@ -31,7 +31,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 COPY --from=build /app/publish .
 
 # Tạo thư mục lưu DataProtection keys, logs & uploads thuộc quyền sở hữu của appuser
-RUN mkdir -p /app/dp_keys /app/logs /app/wwwroot/uploads/movies && chown -R appuser:appuser /app
+RUN mkdir -p /app/dp_keys /app/logs /app/wwwroot/uploads/movies && chown -R appuser:appuser /app && chmod 700 /app/dp_keys
 
 # Chuyển sang non-root user
 USER appuser

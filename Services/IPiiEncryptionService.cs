@@ -3,6 +3,11 @@ namespace CinemaManagement.Services
     public interface IPiiEncryptionService
     {
         /// <summary>
+        /// Cho biết dịch vụ có đang dùng khóa fallback mặc định hay đã cấu hình khóa riêng.
+        /// </summary>
+        bool IsUsingDefaultKey { get; }
+
+        /// <summary>
         /// Mã hoá dữ liệu cá nhân (Email, FullName) bằng chuẩn AES-256-GCM có xác thực toàn vẹn.
         /// </summary>
         string? Encrypt(string? plainText);
