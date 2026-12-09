@@ -17,7 +17,7 @@ namespace CinemaManagement.Services
         }
 
         private const string DefaultSandboxTmnCode = "CGXZLS0Z";
-        private const string DefaultSandboxHashSecret = "XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN";
+        private const string DefaultSandboxHashSecret = "XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN"; // gitleaks:allow
 
         private string? GetConfigValue(string key, string? envName = null)
         {

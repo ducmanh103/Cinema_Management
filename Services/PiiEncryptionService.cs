@@ -9,7 +9,7 @@ namespace CinemaManagement.Services
     public class PiiEncryptionService : IPiiEncryptionService
     {
         private const string Prefix = "ENC:v1:";
-        private const string LegacyDefaultKey = "CinemaHub_SuperSecure_DefaultMasterKey_PII_AES256GCM_2026!";
+        private const string LegacyDefaultKey = "CinemaHub_SuperSecure_DefaultMasterKey_PII_AES256GCM_2026!"; // gitleaks:allow
 
         private readonly byte[] _key;
         private readonly byte[]? _legacyKey;

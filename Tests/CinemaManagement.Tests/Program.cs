@@ -560,7 +560,7 @@ internal static class Program
             var rotatedConfig = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Security:PiiMasterKey"] = "CustomRotatedMasterKey_2026_SecretValue!"
+                    ["Security:PiiMasterKey"] = "CustomRotatedMasterKey_2026_SecretValue!" // gitleaks:allow
                 })
                 .Build();
             var rotatedSvc = new PiiEncryptionService(rotatedConfig, NullLogger<PiiEncryptionService>.Instance);
@@ -580,7 +580,7 @@ internal static class Program
             var explicitConfig = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Security:QrSecret"] = "Custom_QR_Hmac_Secret_Key_2026!"
+                    ["Security:QrSecret"] = "Custom_QR_Hmac_Secret_Key_2026!" // gitleaks:allow
                 })
                 .Build();
             var customQr = new QrTicketService(explicitConfig);

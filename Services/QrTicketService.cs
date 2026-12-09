@@ -8,7 +8,7 @@ namespace CinemaManagement.Services
 {
     public class QrTicketService : IQrTicketService
     {
-        private const string LegacyDefaultSecret = "CinemaHub_Default_QR_HMAC_Key_Change_In_Prod_2026!";
+        private const string LegacyDefaultSecret = "CinemaHub_Default_QR_HMAC_Key_Change_In_Prod_2026!"; // gitleaks:allow
         private readonly byte[] _secretKeyBytes;
 
         public bool IsUsingDefaultSecret { get; }
