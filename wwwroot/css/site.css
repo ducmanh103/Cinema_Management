@@ -63,7 +63,9 @@
 }
 
 /* ─── Base Document Setup ─── */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
 }
 
@@ -106,19 +108,27 @@ body {
     width: 8px;
     height: 8px;
 }
+
 ::-webkit-scrollbar-track {
     background: #0b0d12;
 }
+
 ::-webkit-scrollbar-thumb {
     background: #282e3d;
     border-radius: 999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
     background: var(--primary);
 }
 
 /* ─── Typography Helpers ─── */
-h1, h2, h3, h4, h5, h6,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
 .font-display {
     font-family: var(--font-display);
     letter-spacing: -0.02em;
@@ -162,8 +172,8 @@ h1, h2, h3, h4, h5, h6,
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
     transition: transform 0.28s var(--ease-out-expo),
-                border-color 0.28s ease,
-                box-shadow 0.28s ease;
+        border-color 0.28s ease,
+        box-shadow 0.28s ease;
     position: relative;
     overflow: hidden;
 }
@@ -184,11 +194,9 @@ h1, h2, h3, h4, h5, h6,
     content: "";
     position: absolute;
     inset: 0;
-    background: radial-gradient(
-        480px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
-        rgba(255, 255, 255, 0.045),
-        transparent 45%
-    );
+    background: radial-gradient(480px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+            rgba(255, 255, 255, 0.045),
+            transparent 45%);
     opacity: 0;
     transition: opacity 0.35s ease;
     pointer-events: none;
@@ -279,22 +287,30 @@ h1, h2, h3, h4, h5, h6,
     padding: 0.25rem 0.55rem !important;
 }
 
-.badge-age-p, .age-p, .badge-age-k {
+.badge-age-p,
+.age-p,
+.badge-age-k {
     background: rgba(255, 255, 255, 0.08) !important;
     color: #E4E4E7 !important;
     border: 1px solid rgba(255, 255, 255, 0.26) !important;
 }
-.badge-age-t13, .age-t13 {
+
+.badge-age-t13,
+.age-t13 {
     background: rgba(245, 158, 11, 0.22) !important;
     color: #FCD34D !important;
     border: 1px solid rgba(245, 158, 11, 0.5) !important;
 }
-.badge-age-t16, .age-t16 {
+
+.badge-age-t16,
+.age-t16 {
     background: rgba(249, 115, 22, 0.24) !important;
     color: #FDBA74 !important;
     border: 1px solid rgba(249, 115, 22, 0.55) !important;
 }
-.badge-age-t18, .age-t18 {
+
+.badge-age-t18,
+.age-t18 {
     background: rgba(239, 68, 68, 0.26) !important;
     color: #FCA5A5 !important;
     border: 1px solid rgba(239, 68, 68, 0.6) !important;
@@ -351,8 +367,13 @@ h1, h2, h3, h4, h5, h6,
 }
 
 @keyframes chMarqueeLoop {
-    from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(-100%, 0, 0); }
+    from {
+        transform: translate3d(0, 0, 0);
+    }
+
+    to {
+        transform: translate3d(-100%, 0, 0);
+    }
 }
 
 /* ─── 3D Perspective Tilt Global Helper ─── */

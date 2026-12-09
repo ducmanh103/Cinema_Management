@@ -310,8 +310,8 @@
 .lp-hero-copy .lp-hero-quicktimes,
 .lp-hero-copy .lp-hero-actions {
     transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-                transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-                filter 0.32s ease;
+        transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.32s ease;
     will-change: opacity, transform, filter;
 }
 
@@ -392,6 +392,7 @@
         transform: scale(1) translate3d(0, 0, 0);
         filter: brightness(1) blur(0px);
     }
+
     100% {
         opacity: 0;
         transform: scale(1.06) translate3d(-18px, 0, 0);
@@ -405,6 +406,7 @@
         transform: scale(1.08) translate3d(22px, 0, 0);
         filter: brightness(1.3) blur(6px);
     }
+
     100% {
         opacity: 1;
         transform: scale(1) translate3d(0, 0, 0);
@@ -418,12 +420,10 @@
     z-index: 4;
     pointer-events: none;
     opacity: 0;
-    background: linear-gradient(
-        115deg,
-        transparent 25%,
-        rgba(255, 255, 255, 0.35) 50%,
-        transparent 75%
-    );
+    background: linear-gradient(115deg,
+            transparent 25%,
+            rgba(255, 255, 255, 0.35) 50%,
+            transparent 75%);
     transform: translateX(-120%) skewX(-18deg);
     mix-blend-mode: screen;
 }
@@ -433,9 +433,19 @@
 }
 
 @keyframes lpAnamorphicSweep {
-    0% { opacity: 0; transform: translateX(-115%) skewX(-18deg); }
-    30% { opacity: 1; }
-    100% { opacity: 0; transform: translateX(115%) skewX(-18deg); }
+    0% {
+        opacity: 0;
+        transform: translateX(-115%) skewX(-18deg);
+    }
+
+    30% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateX(115%) skewX(-18deg);
+    }
 }
 
 .lp-poster-shutter {
@@ -452,8 +462,13 @@
 }
 
 @keyframes lpShutterFlash {
-    0% { opacity: 0.6; }
-    100% { opacity: 0; }
+    0% {
+        opacity: 0.6;
+    }
+
+    100% {
+        opacity: 0;
+    }
 }
 
 /* Integrated Progress Bar Directly Below Poster */
@@ -1058,9 +1073,17 @@
     text-align: center;
 }
 
-.lp-rank-row.rank-1 .lp-rank-num { color: var(--lp-gold); }
-.lp-rank-row.rank-2 .lp-rank-num { color: #E2E8F0; }
-.lp-rank-row.rank-3 .lp-rank-num { color: #F97316; }
+.lp-rank-row.rank-1 .lp-rank-num {
+    color: var(--lp-gold);
+}
+
+.lp-rank-row.rank-2 .lp-rank-num {
+    color: #E2E8F0;
+}
+
+.lp-rank-row.rank-3 .lp-rank-num {
+    color: #F97316;
+}
 
 .lp-rank-poster {
     width: 48px;
@@ -1451,21 +1474,26 @@
         grid-template-columns: 1fr;
         gap: 36px;
     }
+
     .lp-dock-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
     .lp-dock-submit {
         grid-column: 1 / -1;
         min-height: 54px;
     }
+
     .lp-movie-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+
     .lp-bento-split,
     .lp-journal-grid,
     .lp-ai-concierge-banner {
         grid-template-columns: 1fr;
     }
+
     .lp-theater-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -1475,49 +1503,62 @@
     .lp-hero {
         padding: 28px 0 76px;
     }
+
     .lp-dossier-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
     .lp-dossier-cell:nth-child(2) {
         border-right: none;
     }
+
     .lp-dossier-cell:nth-child(1),
     .lp-dossier-cell:nth-child(2) {
         border-bottom: 1px solid var(--lp-border);
     }
+
     .lp-dock-grid {
         grid-template-columns: 1fr;
     }
+
     .lp-dock-step {
         border-right: none;
         border-bottom: 1px solid var(--lp-border);
     }
+
     .lp-movie-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 14px;
     }
+
     .lp-theater-grid {
         grid-template-columns: 1fr;
     }
+
     .lp-mini-auditorium {
         padding: 16px 10px 14px;
     }
+
     .lp-mini-seat-row {
         grid-template-columns: 12px repeat(8, minmax(0, 1fr)) 12px;
         gap: 4px;
     }
+
     .lp-mini-seat {
         height: 30px;
         font-size: 0.65rem;
     }
+
     .lp-journal-card {
         grid-template-columns: 96px minmax(0, 1fr);
         gap: 12px;
     }
+
     .lp-journal-thumb-wrap {
         width: 96px;
         height: 92px;
     }
+
     .lp-ai-concierge-banner {
         padding: 24px 18px;
     }

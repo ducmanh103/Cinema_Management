@@ -56,7 +56,7 @@
             gap: 0.75rem;
             text-decoration: none;
             color: var(--text-main) !important;
-            min-width: 0;
+            flex-shrink: 0;
         }
         .ch-brand-emblem {
             width: 38px;
@@ -97,12 +97,28 @@
             font-size: 1.24rem;
             letter-spacing: -0.02em;
             color: var(--text-main);
+            white-space: nowrap;
         }
         .ch-brand-sub {
             font-family: var(--font-sans);
             font-size: 0.7rem;
             font-weight: 500;
             color: #A1A1AA;
+            white-space: nowrap;
+        }
+        @@media (min-width: 992px) and (max-width: 1399.98px) {
+            .ch-masthead-inner { gap: 0.65rem; }
+            .ch-nav-link { padding: 0.45rem 0.6rem !important; font-size: 0.85rem !important; }
+            .ch-search-pill { width: 175px !important; }
+        }
+        @@media (min-width: 992px) and (max-width: 1199.98px) {
+            .ch-brand-sub { display: none; }
+            .ch-nav-link { padding: 0.42rem 0.5rem !important; font-size: 0.82rem !important; }
+            .ch-search-pill { width: 145px !important; }
+        }
+        @@media (max-width: 575.98px) {
+            .ch-brand { min-width: 0; flex-shrink: 1; }
+            .ch-brand-sub { overflow: hidden; text-overflow: ellipsis; }
         }
         .ch-nav-ledger {
             display: inline-flex;
@@ -236,8 +252,7 @@
 
     <!-- TOP CUSTOMER INFO BAR -->
     <div class="ch-topbar-info d-none d-md-block">
-        <div class="container d-flex align-items-center justify-content-between">
-            <span>Hệ thống đặt vé xem phim trực tuyến — Chọn ghế trước, nhận mã vé QR vào rạp ngay</span>
+        <div class="container d-flex align-items-center justify-content-end">
             <div class="d-flex align-items-center gap-3">
                 <span>Giờ mở cửa: <strong style="color:#E4E4E7;font-weight:500;">08:00 – 23:30</strong></span>
                 <span class="opacity-25">|</span>
@@ -282,18 +297,11 @@
                         <a class="ch-nav-link @(isAbout ? "active" : "")" asp-controller="Home" asp-action="About">
                             <span>Giới thiệu</span>
                         </a>
-                        @if (User.IsInRole("Admin") || User.IsInRole("Staff"))
-                        {
-                            <a class="ch-nav-link" style="color:var(--gold) !important;" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
-                                <i class="bi bi-speedometer2"></i>
-                                <span>Quản trị</span>
-                            </a>
-                        }
                     </div>
                 </nav>
 
                 <!-- Desktop Right Tools -->
-                <div class="d-none d-lg-flex align-items-center gap-2">
+                <div class="d-none d-lg-flex align-items-center gap-2 flex-shrink-0">
                     <form asp-controller="Movies" asp-action="Index" method="get" class="ch-search-pill" role="search" id="headerMovieSearchForm">
                         <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-2 ps-1 text-secondary" style="font-size:0.82rem;" aria-hidden="true"></i>
                         <input type="search"
