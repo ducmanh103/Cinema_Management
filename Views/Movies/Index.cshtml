@@ -333,8 +333,8 @@
     <div class="mv-grid" id="moviesCatalogGrid">
         @foreach (var m in movies)
         {
-            var ageClass = MovieDisplayHelper.GetAgeBadgeClass(m.Title);
-            var ageText = MovieDisplayHelper.GetAgeBadgeText(m.Title);
+            var ageClass = MovieDisplayHelper.GetAgeBadgeClassByRating(m.AgeRating, m.Title);
+            var ageText = MovieDisplayHelper.GetAgeBadgeTextByRating(m.AgeRating, m.Title);
             var format = MovieDisplayHelper.GetMovieFormat(m.Title);
             var rating = MovieDisplayHelper.GetMovieRating(m.MovieId).ToString("0.0");
             var trailer = MovieDisplayHelper.GetTrailerEmbedUrl(m.Title, m.TrailerUrl);

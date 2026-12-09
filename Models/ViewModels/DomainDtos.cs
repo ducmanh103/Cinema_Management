@@ -17,6 +17,7 @@ namespace CinemaManagement.Models.ViewModels
         public string? PosterUrl { get; set; }
         public string? BannerUrl { get; set; }
         public string? TrailerUrl { get; set; }
+        public string AgeRating { get; set; } = "P";
         public string Status { get; set; } = string.Empty;
         public List<string> Genres { get; set; } = new();
         public bool HasShowtimes { get; set; }
@@ -34,6 +35,7 @@ namespace CinemaManagement.Models.ViewModels
         public string? PosterUrl { get; set; }
         public string? BannerUrl { get; set; }
         public string? TrailerUrl { get; set; }
+        public string AgeRating { get; set; } = "P";
         public string Status { get; set; } = "Now Showing";
         public List<int> GenreIds { get; set; } = new();
         public bool DownloadRemoteImages { get; set; } = false;
@@ -47,6 +49,7 @@ namespace CinemaManagement.Models.ViewModels
         public int Duration { get; set; }
         public string? Description { get; set; }
         public DateTime? ReleaseDate { get; set; }
+        public string AgeRating { get; set; } = "P";
         public string Status { get; set; } = "Now Showing";
         public List<int> GenreIds { get; set; } = new();
 
@@ -60,7 +63,7 @@ namespace CinemaManagement.Models.ViewModels
         public bool DownloadRemoteBanner { get; set; } = false;
     }
 
-    // ─────────── Showtime DTOs ───────────
+    // ─────────── Showtime & Pricing DTOs ───────────
     public class ShowtimeDto
     {
         public int ShowtimeId { get; set; }
@@ -70,10 +73,15 @@ namespace CinemaManagement.Models.ViewModels
         public string MovieTitle { get; set; } = string.Empty;
         public string? MoviePosterUrl { get; set; }
         public int MovieDuration { get; set; }
+        public string MovieAgeRating { get; set; } = "P";
         public int RoomId { get; set; }
         public string RoomName { get; set; } = string.Empty;
+        public string RoomType { get; set; } = "Standard2D";
+        public decimal RoomPriceSurcharge { get; set; }
         public int TheaterId { get; set; }
         public string TheaterName { get; set; } = string.Empty;
+        public string? TheaterAddress { get; set; }
+        public string TheaterTier { get; set; } = "Standard";
         public int AvailableSeats { get; set; }
     }
 
@@ -85,13 +93,34 @@ namespace CinemaManagement.Models.ViewModels
         public int RoomId { get; set; }
     }
 
+    public class ShowtimePriceQuoteDto
+    {
+        public decimal BasePrice { get; set; }
+        public decimal TheaterBasePrice { get; set; }
+        public decimal RoomSurcharge { get; set; }
+        public decimal DayTypeAdjustment { get; set; }
+        public decimal TimeSlotAdjustment { get; set; }
+        public string RoomType { get; set; } = "Standard2D";
+        public string TheaterName { get; set; } = string.Empty;
+        public string BreakdownLabel { get; set; } = string.Empty;
+    }
+
     // ─────────── Seat DTOs ───────────
     public class SeatStatusDto
     {
         public int SeatId { get; set; }
         public string SeatNumber { get; set; } = string.Empty;
-        public string SeatType { get; set; } = string.Empty;
+        public string RowLabel { get; set; } = string.Empty;
+        public int RowIndex { get; set; }
+        public int ColIndex { get; set; }
+        public string SeatType { get; set; } = "Standard";
+        public string? CoupleGroupId { get; set; }
+        public string Status { get; set; } = "Active"; // Active, Maintenance, Disabled
+        public decimal Price { get; set; }
         public bool IsBooked { get; set; }
+        public string SeatState { get; set; } = "Available"; // Available, Pending, Booked, Maintenance
+        public bool IsHeldByCurrentUser { get; set; }
+        public DateTime? HeldUntilUtc { get; set; }
     }
 
     // ─────────── Ticket / Booking DTOs ───────────
@@ -102,18 +131,119 @@ namespace CinemaManagement.Models.ViewModels
         public string PaymentMethod { get; set; } = "Cash";
     }
 
+    public class CheckoutOrderDto
+    {
+        public int ShowtimeId { get; set; }
+        public List<int> SeatIds { get; set; } = new();
+        public string? SeatIdsCsv { get; set; }
+        public string PaymentMethod { get; set; } = "VnPay";
+        public bool AgeConfirmed { get; set; } = true;
+        public string? CustomerEmail { get; set; }
+
+        public List<int> ResolveSeatIds()
+        {
+            var ids = new List<int>();
+            if (SeatIds != null && SeatIds.Count > 0)
+                ids.AddRange(SeatIds.Where(id => id > 0));
+
+            if (!string.IsNullOrWhiteSpace(SeatIdsCsv))
+            {
+                foreach (var part in SeatIdsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(part, out int id) && id > 0)
+                        ids.Add(id);
+                }
+            }
+            return ids.Distinct().ToList();
+        }
+    }
+
+    public class PosBookDto
+    {
+        public int ShowtimeId { get; set; }
+        public List<int> SeatIds { get; set; } = new();
+        public string PaymentMethod { get; set; } = "Cash"; // Cash, CardPos
+        public string? CustomerName { get; set; }
+        public string? CustomerEmail { get; set; }
+        public string? CustomerPhone { get; set; }
+    }
+
+    public class BookingOrderDto
+    {
+        public int BookingOrderId { get; set; }
+        public string BookingCode { get; set; } = string.Empty;
+        public string QrPayload { get; set; } = string.Empty;
+        public int ShowtimeId { get; set; }
+        public string MovieTitle { get; set; } = string.Empty;
+        public string AgeRating { get; set; } = "P";
+        public string TheaterName { get; set; } = string.Empty;
+        public string? TheaterAddress { get; set; }
+        public string RoomName { get; set; } = string.Empty;
+        public string RoomType { get; set; } = "Standard2D";
+        public DateTime StartTime { get; set; }
+        public string BookingChannel { get; set; } = "Online";
+        public string? CustomerName { get; set; }
+        public string? CustomerEmail { get; set; }
+        public decimal TotalAmount { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public string PaymentMethod { get; set; } = string.Empty;
+        public string PaymentStatus { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public DateTime? HeldUntil { get; set; }
+        public DateTime? HeldUntilUtc { get; set; }
+        public int RemainingSeconds { get; set; }
+        public bool TicketEmailSent { get; set; }
+        public List<OrderSeatItemDto> Seats { get; set; } = new();
+    }
+
+    public class OrderSeatItemDto
+    {
+        public int TicketId { get; set; }
+        public int SeatId { get; set; }
+        public string SeatNumber { get; set; } = string.Empty;
+        public string SeatType { get; set; } = "Standard";
+        public decimal UnitPrice { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public DateTime? CheckedInAt { get; set; }
+    }
+
     public class TicketDto
     {
         public int TicketId { get; set; }
+        public int? BookingOrderId { get; set; }
+        public string? BookingCode { get; set; }
         public string MovieTitle { get; set; } = string.Empty;
+        public string TheaterName { get; set; } = string.Empty;
         public string RoomName { get; set; } = string.Empty;
+        public string RoomType { get; set; } = "Standard2D";
         public DateTime StartTime { get; set; }
         public string SeatNumber { get; set; } = string.Empty;
+        public string SeatType { get; set; } = "Standard";
         public decimal Price { get; set; }
         public string Status { get; set; } = string.Empty;
         public DateTime BookingTime { get; set; }
         public string PaymentStatus { get; set; } = string.Empty;
         public string CustomerName { get; set; } = string.Empty;
+        public DateTime? CheckedInAt { get; set; }
+    }
+
+    public class TicketEmailDto
+    {
+        public int BookingOrderId { get; set; }
+        public string ToEmail { get; set; } = string.Empty;
+        public string CustomerName { get; set; } = string.Empty;
+        public string BookingCode { get; set; } = string.Empty;
+        public string MovieTitle { get; set; } = string.Empty;
+        public string AgeRating { get; set; } = "P";
+        public string TheaterName { get; set; } = string.Empty;
+        public string? TheaterAddress { get; set; }
+        public string RoomName { get; set; } = string.Empty;
+        public string RoomType { get; set; } = "Standard2D";
+        public DateTime StartTime { get; set; }
+        public List<string> SeatLabels { get; set; } = new();
+        public decimal TotalAmount { get; set; }
+        public string PaymentMethod { get; set; } = "VnPay";
+        public byte[] QrPngBytes { get; set; } = Array.Empty<byte>();
     }
 
     // ─────────── User DTOs (Admin) ───────────
@@ -158,6 +288,9 @@ namespace CinemaManagement.Models.ViewModels
         public int TheaterId { get; set; }
         public string TheaterName { get; set; } = string.Empty;
         public string? Address { get; set; }
+        public string? City { get; set; }
+        public string Tier { get; set; } = "Standard";
+        public decimal BasePrice { get; set; }
         public int RoomCount { get; set; }
         public int SeatCount { get; set; }
         public int MoviesNow { get; set; }

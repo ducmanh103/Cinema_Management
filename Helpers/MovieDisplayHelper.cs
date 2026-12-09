@@ -7,6 +7,44 @@ namespace CinemaManagement.Helpers
     public static class MovieDisplayHelper
     {
         /// <summary>
+        /// Lấy CSS class cho badge phân loại tuổi từ giá trị AgeRating thật trong DB (hoặc fallback từ tên phim).
+        /// </summary>
+        public static string GetAgeBadgeClassByRating(string? ageRating, string? fallbackTitle = null)
+        {
+            var r = string.IsNullOrWhiteSpace(ageRating)
+                ? GetAgeBadgeText(fallbackTitle ?? "")
+                : ageRating.Trim().ToUpperInvariant();
+            return r switch
+            {
+                "T18" => "badge-age-t18",
+                "T16" => "badge-age-t16",
+                "T13" => "badge-age-t13",
+                "K" => "badge-age-k",
+                _ => "badge-age-p"
+            };
+        }
+
+        public static string GetAgeBadgeTextByRating(string? ageRating, string? fallbackTitle = null)
+        {
+            if (!string.IsNullOrWhiteSpace(ageRating))
+                return ageRating.Trim().ToUpperInvariant();
+            return GetAgeBadgeText(fallbackTitle ?? "");
+        }
+
+        public static string GetAgeBadgeDescByRating(string? ageRating, string? fallbackTitle = null)
+        {
+            var r = GetAgeBadgeTextByRating(ageRating, fallbackTitle);
+            return r switch
+            {
+                "T18" => "Phim dành cho khán giả từ 18 tuổi trở lên",
+                "T16" => "Phim dành cho khán giả từ 16 tuổi trở lên",
+                "T13" => "Phim dành cho khán giả từ 13 tuổi trở lên",
+                "K" => "Phim dành cho khán giả dưới 13 tuổi (cần có người bảo hộ)",
+                _ => "Phim dành cho mọi lứa tuổi (Phổ biến)"
+            };
+        }
+
+        /// <summary>
         /// Lấy CSS class cho badge phân loại tuổi dựa trên tên phim.
         /// </summary>
         public static string GetAgeBadgeClass(string title)

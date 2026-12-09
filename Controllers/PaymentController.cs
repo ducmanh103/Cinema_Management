@@ -32,7 +32,7 @@ namespace CinemaManagement.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateVnPayUrl(BookTicketDto dto)
+        public async Task<IActionResult> CreateVnPayUrl(CheckoutOrderDto dto)
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userIdClaim == null) return Unauthorized();
@@ -40,15 +40,17 @@ namespace CinemaManagement.Controllers
 
             try
             {
-                var (ticket, paymentId) = await _ticketService.CreatePendingBookingAsync(userId, dto);
+                var (order, paymentId, heldUntilUtc) = await _ticketService.CreatePendingOrderAsync(userId, dto);
+                var seatNames = string.Join(",", order.Seats.Select(s => s.SeatNumber));
 
                 var model = new VnPaymentRequestModel
                 {
                     OrderId = paymentId.ToString(),
-                    OrderDescription = $"Thanh toan ve {ticket.MovieTitle} - Ghe {ticket.SeatNumber}",
-                    Amount = ticket.Price,
+                    OrderDescription = $"Thanh toan don {order.BookingCode} - {order.MovieTitle} - Ghe {seatNames}",
+                    Amount = order.TotalAmount,
                     Name = User.Identity?.Name ?? string.Empty,
-                    CreatedDate = VietnamTime.Now
+                    CreatedDate = VietnamTime.Now,
+                    ExpireDate = heldUntilUtc.ToVietnamTime()
                 };
 
                 var paymentUrl = _vnPayService.CreatePaymentUrl(HttpContext, model);
@@ -63,7 +65,7 @@ namespace CinemaManagement.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateVnPayUrlAjax([FromBody] BookTicketDto dto)
+        public async Task<IActionResult> CreateVnPayUrlAjax([FromBody] CheckoutOrderDto dto)
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userIdClaim == null) return Unauthorized();
@@ -71,17 +73,27 @@ namespace CinemaManagement.Controllers
 
             try
             {
-                var (ticket, paymentId) = await _ticketService.CreatePendingBookingAsync(userId, dto);
+                var (order, paymentId, heldUntilUtc) = await _ticketService.CreatePendingOrderAsync(userId, dto);
+                var seatNames = string.Join(",", order.Seats.Select(s => s.SeatNumber));
+
                 var model = new VnPaymentRequestModel
                 {
                     OrderId = paymentId.ToString(),
-                    OrderDescription = $"Thanh toan ve {ticket.MovieTitle} - Ghe {ticket.SeatNumber}",
-                    Amount = ticket.Price,
+                    OrderDescription = $"Thanh toan don {order.BookingCode} - {order.MovieTitle} - Ghe {seatNames}",
+                    Amount = order.TotalAmount,
                     Name = User.Identity?.Name ?? string.Empty,
-                    CreatedDate = VietnamTime.Now
+                    CreatedDate = VietnamTime.Now,
+                    ExpireDate = heldUntilUtc.ToVietnamTime()
                 };
                 var paymentUrl = _vnPayService.CreatePaymentUrl(HttpContext, model);
-                return Ok(new { paymentUrl, ticketId = ticket.TicketId, paymentId });
+                return Ok(new
+                {
+                    paymentUrl,
+                    bookingOrderId = order.BookingOrderId,
+                    bookingCode = order.BookingCode,
+                    paymentId,
+                    heldUntilUtc
+                });
             }
             catch (InvalidOperationException ex)
             {
@@ -91,7 +103,7 @@ namespace CinemaManagement.Controllers
 
         /// <summary>
         /// VNPay ReturnUrl (Sandbox & Production):
-        /// Tuyệt đối KHÔNG huỷ vé nếu chữ ký vnp_SecureHash không hợp lệ (chống tấn công DoS huỷ vé người khác).
+        /// Tuyệt đối KHÔNG huỷ vé nếu chữ ký vnp_SecureHash không hợp lệ.
         /// </summary>
         [HttpGet]
         [AllowAnonymous]
@@ -107,7 +119,6 @@ namespace CinemaManagement.Controllers
                 return View("PaymentFail", response);
             }
 
-            // 1. Chữ ký không hợp lệ -> KHÔNG cập nhật/huỷ DB, bắn cảnh báo bảo mật mức HIGH về Telegram
             if (!response.IsValidSignature)
             {
                 _securityAlert.EnqueueAlert(new SecurityAlert(
@@ -123,7 +134,6 @@ namespace CinemaManagement.Controllers
                 return View("PaymentFail", response);
             }
 
-            // 2. Chữ ký hợp lệ nhưng người dùng huỷ hoặc giao dịch thất bại trên cổng VNPay
             bool isSuccess = response.Success && response.VnPayResponseCode == "00";
             var (handled, errorReason) = await _ticketService.ConfirmPaymentAsync(
                 paymentId, response.TransactionId, isSuccess, response.Amount);
@@ -149,7 +159,7 @@ namespace CinemaManagement.Controllers
                 return View("PaymentFail", response);
             }
 
-            TempData["Success"] = "Thanh toán VNPay thành công!";
+            TempData["Success"] = "Thanh toán VNPay thành công! Vé điện tử QR đã được gửi về Gmail của bạn.";
             return View("PaymentSuccess", response);
         }
 

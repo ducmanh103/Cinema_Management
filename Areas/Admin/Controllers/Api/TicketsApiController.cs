@@ -15,8 +15,9 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
 
         public TicketsApiController(ITicketService ticketService) => _ticketService = ticketService;
 
-        // POST api/TicketsApi/book
+        // POST api/TicketsApi/book [Admin, Staff POS]
         [HttpPost("book")]
+        [Authorize(Roles = "Admin,Staff")]
         public async Task<IActionResult> Book([FromBody] BookTicketDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -25,11 +26,6 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
             if (userIdClaim == null) return Unauthorized();
 
             int userId = int.Parse(userIdClaim);
-
-            if (dto.PaymentMethod == "Cash" && !User.IsInRole("Admin") && !User.IsInRole("Staff"))
-            {
-                return BadRequest(new { message = "Bạn phải thanh toán vé trực tuyến bằng Ứng dụng ngân hàng hoặc Momo." });
-            }
 
             try
             {

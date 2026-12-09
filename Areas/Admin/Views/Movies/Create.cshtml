@@ -54,7 +54,7 @@
                 <span asp-validation-for="Status" class="text-danger small"></span>
             </div>
 
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <label asp-for="ReleaseDate" class="form-label small fw-bold text-uppercase text-secondary">
                     Ngày khởi chiếu
                 </label>
@@ -62,7 +62,21 @@
                 <span asp-validation-for="ReleaseDate" class="text-danger small"></span>
             </div>
 
-            <div class="col-md-8">
+            <div class="col-md-3">
+                <label asp-for="AgeRating" class="form-label small fw-bold text-uppercase text-secondary">
+                    Phân loại độ tuổi
+                </label>
+                <select asp-for="AgeRating" class="form-select">
+                    <option value="P">P — Mọi lứa tuổi</option>
+                    <option value="K">K — Dưới 13 tuổi có người lớn</option>
+                    <option value="T13">T13 — Từ 13 tuổi trở lên</option>
+                    <option value="T16">T16 — Từ 16 tuổi trở lên</option>
+                    <option value="T18">T18 — Từ 18 tuổi trở lên</option>
+                </select>
+                <span asp-validation-for="AgeRating" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-6">
                 <label asp-for="TrailerUrl" class="form-label small fw-bold text-uppercase text-secondary">
                     <i class="bi bi-youtube text-danger me-1"></i> Link YouTube Trailer (Tùy chọn)
                 </label>

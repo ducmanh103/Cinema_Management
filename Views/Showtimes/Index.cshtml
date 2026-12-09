@@ -298,9 +298,10 @@
             var mTitle = movieGroup.Key;
             movieInfoDict.TryGetValue(mTitle, out var mObj);
             var posterUrl = mObj?.PosterUrl ?? "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600";
-            var ageClass = MovieDisplayHelper.GetAgeBadgeClass(mTitle);
-            var ageText = MovieDisplayHelper.GetAgeBadgeText(mTitle);
-            var format = MovieDisplayHelper.GetMovieFormat(mTitle);
+            var ageClass = mObj != null ? MovieDisplayHelper.GetAgeBadgeClassByRating(mObj.AgeRating, mTitle) : MovieDisplayHelper.GetAgeBadgeClass(mTitle);
+            var ageText = mObj != null ? MovieDisplayHelper.GetAgeBadgeTextByRating(mObj.AgeRating, mTitle) : MovieDisplayHelper.GetAgeBadgeText(mTitle);
+            var distinctFormats = movieGroup.Select(x => CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(x.RoomType)).Distinct().ToList();
+            var format = distinctFormats.Any() ? string.Join(" / ", distinctFormats) : MovieDisplayHelper.GetMovieFormat(mTitle);
 
             <div class="st-movie-block cinema-spotlight" data-animate="fade-up">
                 <div class="st-movie-layout">
@@ -341,13 +342,14 @@
                                 <div class="st-slot-grid">
                                     @foreach (var st in theaterGroup.OrderBy(x => x.StartTime))
                                     {
+                                        var rtBadge = st.RoomType == "IMAX" ? "IMAX" : (st.RoomType == "DolbyAtmos" ? "DOLBY" : (st.RoomType == "3D" ? "3D" : "2D"));
                                         <a asp-controller="Booking"
                                            asp-action="SelectSeat"
                                            asp-route-id="@st.ShowtimeId"
                                            asp-route-showtimeId="@st.ShowtimeId"
                                            class="st-slot-ticket">
                                             <span class="st-slot-time">@st.StartTime.ToString("HH:mm")</span>
-                                            <span class="st-slot-room">@st.RoomName • @st.StartTime.ToString("dd/MM")</span>
+                                            <span class="st-slot-room">@st.RoomName [@rtBadge] • @st.StartTime.ToString("dd/MM")</span>
                                             <span class="st-slot-price">@st.Price.ToString("N0") ₫</span>
                                         </a>
                                     }

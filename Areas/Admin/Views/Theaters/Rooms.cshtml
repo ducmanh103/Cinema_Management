@@ -1,0 +1,182 @@
+@model CinemaManagement.Models.Theater
+@{
+    ViewData["Title"] = "Phòng Chiếu — " + Model.TheaterName;
+    var rooms = Model.Rooms?.OrderBy(r => r.RoomId).ToList() ?? new List<CinemaManagement.Models.Room>();
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <a asp-action="Index" class="text-white-50 text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>Quay lại Cụm rạp</a>
+        <h4 class="text-white fw-bold mb-1 mt-1">@Model.TheaterName</h4>
+        <div class="text-white-50 small">
+            Hạng: <strong class="text-warning">@Model.Tier</strong> • Giá cơ sở cụm rạp: <strong class="text-info">@Model.BasePrice.ToString("N0") ₫</strong> • @Model.Address
+        </div>
+    </div>
+    <button type="button" class="adm-btn-primary" id="btnNewRoom">
+        <i class="bi bi-plus-lg"></i> Thêm Phòng Chiếu
+    </button>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success rounded-4 py-2 px-3 small mb-4">@TempData["Success"]</div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger rounded-4 py-2 px-3 small mb-4">@TempData["Error"]</div>
+}
+
+<div class="row g-3">
+    @foreach (var r in rooms)
+    {
+        var activeSeats = r.Seats?.Count(s => s.Status == "Active") ?? r.SeatCount;
+        var maintenanceSeats = r.Seats?.Count(s => s.Status == "Maintenance") ?? 0;
+        var coupleSeats = r.Seats?.Count(s => s.SeatType == "Couple" && s.Status == "Active") ?? 0;
+        var rtDisplay = CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(r.RoomType);
+        var rtColor = r.RoomType == "IMAX" ? "#FF2E55" : (r.RoomType == "DolbyAtmos" ? "#F59E0B" : (r.RoomType == "3D" ? "#38BDF8" : "#94A3B8"));
+
+        <div class="col-md-6 col-xl-4">
+            <div class="adm-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="badge rounded-pill px-3 py-1 fw-bold" style="background:rgba(255,255,255,0.08);color:@rtColor;border:1px solid @rtColor;">
+                            @rtDisplay
+                        </span>
+                        <span class="badge @(r.IsActive ? "bg-success bg-opacity-25 text-success" : "bg-secondary bg-opacity-25 text-white-50")">
+                            @(r.IsActive ? "Hoạt động" : "Tạm khóa")
+                        </span>
+                    </div>
+                    <h5 class="text-white fw-bold mb-1">@r.RoomName</h5>
+                    <div class="text-white-50 small mb-3">
+                        Phụ thu định dạng: <strong class="text-warning">+@r.PriceSurcharge.ToString("N0") ₫</strong>
+                        <span class="mx-1">•</span>
+                        Giá chuẩn rạp+phòng: <strong class="text-info">@((Model.BasePrice + r.PriceSurcharge).ToString("N0")) ₫</strong>
+                    </div>
+
+                    <div class="row g-2 text-center p-2 rounded-3 mb-3" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">
+                        <div class="col-4">
+                            <div class="fw-bold text-white">@activeSeats</div>
+                            <div class="text-white-50" style="font-size:0.72rem;">Ghế mở bán</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="fw-bold text-warning">@coupleSeats</div>
+                            <div class="text-white-50" style="font-size:0.72rem;">Ghế đôi</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="fw-bold text-danger">@maintenanceSeats</div>
+                            <div class="text-white-50" style="font-size:0.72rem;">Bảo trì</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <a asp-action="SeatMap" asp-route-id="@r.RoomId" class="btn btn-sm btn-primary flex-grow-1 rounded-3 fw-semibold">
+                        <i class="bi bi-grid-3x3-gap me-1"></i> Quản Lý Sơ Đồ Ghế
+                    </a>
+                    <button type="button" class="btn btn-sm btn-outline-warning rounded-3 js-edit-room"
+                            data-id="@r.RoomId"
+                            data-name="@r.RoomName"
+                            data-type="@r.RoomType"
+                            data-surcharge="@r.PriceSurcharge"
+                            data-active="@r.IsActive.ToString().ToLower()">
+                        <i class="bi bi-pencil-square"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Room Modal -->
+<div class="modal fade" id="roomModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form asp-action="SaveRoom" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="theaterId" value="@Model.TheaterId" />
+                <input type="hidden" name="roomId" id="rmId" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Thông Tin Phòng Chiếu</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Tên Phòng Chiếu</label>
+                        <input type="text" name="roomName" id="rmName" class="form-control" required placeholder="Phòng 1 (IMAX)..." />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Định Dạng Phòng</label>
+                            <select name="roomType" id="rmType" class="form-select">
+                                <option value="Standard2D">2D Tiêu Chuẩn (+0đ)</option>
+                                <option value="3D">3D Digital (+20,000đ)</option>
+                                <option value="DolbyAtmos">Dolby Atmos (+25,000đ)</option>
+                                <option value="IMAX">IMAX Laser (+65,000đ)</option>
+                                <option value="4DX">4DX Motion (+80,000đ)</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Phụ Thu Phòng (VNĐ)</label>
+                            <input type="number" name="priceSurcharge" id="rmSurcharge" step="5000" min="0" class="form-control" required />
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3" id="rmGridRow">
+                        <div class="col-6">
+                            <label class="form-label">Số Hàng (Tạo mới)</label>
+                            <input type="number" name="rowCount" value="6" min="2" max="20" class="form-control" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Số Cột (Tạo mới)</label>
+                            <input type="number" name="colCount" value="10" min="4" max="24" class="form-control" />
+                        </div>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="isActive" id="rmActive" value="true" checked />
+                        <label class="form-check-label" for="rmActive">Phòng đang hoạt động</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="adm-btn-primary">Lưu Phòng Chiếu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            var rmModal = new bootstrap.Modal(document.getElementById('roomModal'));
+            var defaultSurcharge = { Standard2D: 0, '3D': 20000, DolbyAtmos: 25000, IMAX: 65000, '4DX': 80000 };
+
+            $('#rmType').on('change', function () {
+                var val = $(this).val();
+                if (defaultSurcharge[val] !== undefined && !$('#rmId').val()) {
+                    $('#rmSurcharge').val(defaultSurcharge[val]);
+                }
+            });
+
+            $('#btnNewRoom').on('click', function () {
+                $('#rmId').val('');
+                $('#rmName').val('');
+                $('#rmType').val('Standard2D');
+                $('#rmSurcharge').val(0);
+                $('#rmActive').prop('checked', true);
+                $('#rmGridRow').show();
+                rmModal.show();
+            });
+
+            $('.js-edit-room').on('click', function () {
+                var b = $(this);
+                $('#rmId').val(b.data('id'));
+                $('#rmName').val(b.data('name'));
+                $('#rmType').val(b.data('type'));
+                $('#rmSurcharge').val(b.data('surcharge'));
+                $('#rmActive').prop('checked', b.data('active') === true || b.data('active') === 'true');
+                $('#rmGridRow').hide();
+                rmModal.show();
+            });
+        });
+    </script>
+}

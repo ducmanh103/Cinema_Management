@@ -1,44 +1,41 @@
 @model List<SeatStatusDto>
+@using System.Text.Json
+@using CinemaManagement.Models
 @{
     var showtime = ViewBag.Showtime as ShowtimeDto;
     ViewData["Title"] = "Chọn Ghế — " + (showtime?.MovieTitle ?? "Phòng Chiếu");
     ViewBag.FullWidth = true;
-    ViewBag.HideMobileDock = true; // Ẩn dock điều hướng chung trên mobile để nhường chỗ cho thanh thanh toán giữ ghế ghim đáy màn hình
+    ViewBag.HideMobileDock = true;
 
     decimal basePrice = showtime?.Price ?? 90000m;
-    var seatRows = (Model ?? new List<SeatStatusDto>())
-        .GroupBy(s => s.SeatNumber[0])
+    var seats = Model ?? new List<SeatStatusDto>();
+    int maxCol = seats.Any() ? seats.Max(s => s.ColIndex) : 10;
+    var rowGroups = seats
+        .GroupBy(s => s.RowIndex > 0 ? s.RowIndex : (int)s.SeatNumber[0])
         .OrderBy(g => g.Key)
         .ToList();
 
     bool isStaffOrAdmin = User.IsInRole("Admin") || User.IsInRole("Staff");
+    var activePending = ViewBag.ActivePendingOrder as BookingOrderDto;
+    int holdMinutes = ViewBag.HoldTimeoutMinutes ?? 5;
+    int maxSeats = ViewBag.MaxSeatsPerOrder ?? 8;
+    string ageRating = showtime?.MovieAgeRating ?? StatusConstants.AgeRating.P;
+    bool needsAgeConfirm = StatusConstants.AgeRating.RequiresConfirmation(ageRating);
+    string roomTypeDisplay = StatusConstants.RoomType.GetDisplayName(showtime?.RoomType);
 }
 
 <style>
     .bk-stage {
         min-height: 90vh;
-        padding: 32px 0 100px;
+        padding: 32px 0 110px;
         background:
             radial-gradient(circle at 50% 0%, rgba(255, 46, 85, 0.08), transparent 50%),
             radial-gradient(circle at 20% 80%, rgba(56, 189, 248, 0.06), transparent 55%),
             #050711;
         position: relative;
     }
-
-    .bk-container {
-        max-width: 1400px;
-        margin: 0 auto;
-        padding: 0 20px;
-    }
-
-    .bk-layout {
-        display: grid;
-        grid-template-columns: 1fr 380px;
-        gap: 28px;
-        align-items: start;
-    }
-
-    /* ─── Cinema Auditorium Stage Card ─── */
+    .bk-container { max-width: 1400px; margin: 0 auto; padding: 0 20px; }
+    .bk-layout { display: grid; grid-template-columns: 1fr 400px; gap: 28px; align-items: start; }
     .bk-auditorium-card {
         padding: 32px 24px;
         border-radius: 26px;
@@ -48,237 +45,95 @@
         overflow: hidden;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
     }
-
-    /* Curved Volumetric IMAX Screen */
-    .bk-screen-wrap {
-        position: relative;
-        text-align: center;
-        margin-bottom: 34px;
-    }
-
+    .bk-screen-wrap { position: relative; text-align: center; margin-bottom: 34px; }
     .bk-screen-arc {
-        max-width: 640px;
-        height: 14px;
-        margin: 0 auto 10px;
+        max-width: 640px; height: 14px; margin: 0 auto 10px;
         border-radius: 50% 50% 0 0 / 100% 100% 0 0;
         background: linear-gradient(90deg, transparent 0%, rgba(255, 46, 85, 0.5) 20%, #ffffff 50%, rgba(56, 189, 248, 0.5) 80%, transparent 100%);
         box-shadow: 0 14px 40px rgba(255, 46, 85, 0.4);
     }
-
-    .bk-screen-caption {
-        font-size: 0.72rem;
-        font-weight: 800;
-        letter-spacing: 0.22em;
-        color: #94A3B8;
-        text-transform: uppercase;
-    }
-
-    /* Seat Matrix & Rows */
-    .bk-seat-viewport {
-        width: 100%;
-        overflow-x: auto;
-        padding: 10px 0 20px;
-        scrollbar-width: thin;
-    }
-
-    .bk-seat-matrix {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        align-items: center;
-        min-width: 580px;
-        transition: transform 0.25s ease;
-        transform-origin: top center;
-    }
-
-    .bk-seat-viewport.zoom-fit .bk-seat-matrix {
-        min-width: 100%;
-        gap: 6px;
-    }
-
-    .bk-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .bk-seat-viewport.zoom-fit .bk-row {
-        gap: 4px;
-    }
-
-    .bk-row-label {
-        width: 28px;
-        text-align: center;
-        font-family: 'Space Grotesk', sans-serif;
-        font-weight: 800;
-        font-size: 0.85rem;
-        color: #64748B;
-        user-select: none;
-    }
-
-    .bk-seat-viewport.zoom-fit .bk-row-label {
-        width: 18px;
-        font-size: 0.7rem;
-    }
-
+    .bk-screen-caption { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.22em; color: #94A3B8; text-transform: uppercase; }
+    .bk-seat-viewport { width: 100%; overflow-x: auto; padding: 10px 0 20px; scrollbar-width: thin; }
+    .bk-seat-matrix { display: flex; flex-direction: column; gap: 10px; align-items: center; min-width: 580px; }
+    .bk-seat-viewport.zoom-fit .bk-seat-matrix { min-width: 100%; gap: 6px; }
+    .bk-row { display: flex; align-items: center; gap: 8px; }
+    .bk-seat-viewport.zoom-fit .bk-row { gap: 4px; }
+    .bk-row-label { width: 28px; text-align: center; font-family: 'Space Grotesk', sans-serif; font-weight: 800; font-size: 0.85rem; color: #64748B; user-select: none; }
+    .bk-seat-viewport.zoom-fit .bk-row-label { width: 18px; font-size: 0.7rem; }
+    .bk-aisle-gap { width: 28px; height: 38px; flex-shrink: 0; }
+    .bk-seat-viewport.zoom-fit .bk-aisle-gap { width: 14px; height: 24px; }
     .bk-seat {
-        position: relative;
-        width: 42px;
-        height: 38px;
+        position: relative; width: 42px; height: 38px;
         border-radius: 10px 10px 5px 5px;
         border: 1px solid rgba(255, 255, 255, 0.16);
         background: rgba(255, 255, 255, 0.05);
-        color: #E2E8F0;
-        font-size: 0.73rem;
-        font-weight: 800;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        color: #E2E8F0; font-size: 0.73rem; font-weight: 800;
+        display: inline-flex; align-items: center; justify-content: center;
+        cursor: pointer; transition: transform 0.18s ease, background-color 0.2s ease, border-color 0.2s ease;
         user-select: none;
     }
-
-    .bk-seat-viewport.zoom-fit .bk-seat {
-        width: clamp(24px, 7.2vw, 34px);
-        height: clamp(24px, 7.2vw, 34px);
-        font-size: 0.58rem;
-        border-radius: 6px 6px 3px 3px;
-    }
-
-    .bk-seat::after {
-        content: '';
-        position: absolute;
-        bottom: 3px;
-        left: 5px;
-        right: 5px;
-        height: 2px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.2);
-    }
-
-    .bk-seat:hover:not(:disabled) {
-        transform: translateY(-3px) scale(1.1);
-        border-color: #FF2E55;
-        color: #fff;
-        z-index: 2;
-    }
-
-    .bk-seat.seat-vip {
-        background: rgba(245, 185, 66, 0.12);
-        border-color: rgba(245, 185, 66, 0.45);
-        color: #F5B942;
-    }
-
-    .bk-seat.seat-booked {
-        background: rgba(255, 255, 255, 0.02);
-        border-color: rgba(255, 255, 255, 0.05);
-        color: #475569;
-        cursor: not-allowed;
-        opacity: 0.45;
-    }
-
+    .bk-seat-viewport.zoom-fit .bk-seat { width: clamp(24px, 7vw, 34px); height: clamp(24px, 7vw, 34px); font-size: 0.58rem; border-radius: 6px 6px 3px 3px; }
+    .bk-seat::after { content: ''; position: absolute; bottom: 3px; left: 5px; right: 5px; height: 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); }
+    .bk-seat:hover:not(:disabled) { transform: translateY(-3px) scale(1.08); border-color: #FF2E55; color: #fff; z-index: 2; }
+    .bk-seat.seat-vip { background: rgba(245, 185, 66, 0.12); border-color: rgba(245, 185, 66, 0.45); color: #F5B942; }
+    .bk-seat.seat-couple { background: rgba(236, 72, 153, 0.16); border-color: rgba(236, 72, 153, 0.55); color: #F9A8D4; }
+    .bk-seat.seat-booked { background: rgba(255, 255, 255, 0.02); border-color: rgba(255, 255, 255, 0.05); color: #475569; cursor: not-allowed; opacity: 0.42; }
+    .bk-seat.seat-pending { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45); color: #FBBF24; cursor: not-allowed; opacity: 0.78; }
+    .bk-seat.seat-maintenance { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.35); color: #F87171; cursor: not-allowed; opacity: 0.6; }
     .bk-seat.seat-selected {
         background: linear-gradient(135deg, #FF2E55, #FF6B35) !important;
-        border-color: #ffffff !important;
-        color: #ffffff !important;
-        transform: translateY(-4px) scale(1.12);
-        box-shadow: 0 10px 24px rgba(255, 46, 85, 0.6);
+        border-color: #ffffff !important; color: #ffffff !important;
+        transform: translateY(-4px) scale(1.1);
+        box-shadow: 0 10px 24px rgba(255, 46, 85, 0.55);
         z-index: 3;
     }
+    .bk-seat.seat-orphan-warn {
+        border: 2px dashed #ef4444 !important;
+        box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35) !important;
+        animation: bkPulseWarn 1s infinite;
+    }
+    @@keyframes bkPulseWarn { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
-    /* ─── Desktop Boarding Pass Summary Card ─── */
     .bk-summary-card {
-        position: sticky;
-        top: 96px;
-        padding: 24px;
-        border-radius: 24px;
-        background: rgba(15, 23, 42, 0.88);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        backdrop-filter: blur(24px);
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+        position: sticky; top: 96px; padding: 24px; border-radius: 24px;
+        background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(24px); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
     }
-
     .bk-pay-option {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 12px 14px;
-        border-radius: 14px;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        cursor: pointer;
-        transition: all 0.2s ease;
+        display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px;
+        background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09); cursor: pointer;
     }
-
-    .bk-pay-option:has(input:checked) {
-        background: rgba(255, 46, 85, 0.12);
-        border-color: #FF2E55;
-    }
-
-    /* ─── Mobile Sticky Bottom Dock (Luôn ghim đáy màn hình điện thoại) ─── */
+    .bk-pay-option:has(input:checked) { background: rgba(255, 46, 85, 0.12); border-color: #FF2E55; }
     .bk-mobile-bar {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        z-index: 1050;
-        background: rgba(9, 13, 26, 0.96);
-        backdrop-filter: blur(24px);
-        -webkit-backdrop-filter: blur(24px);
-        border-top: 1px solid rgba(255, 255, 255, 0.14);
-        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.7);
-        padding: 12px 18px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
+        position: fixed; bottom: 0; left: 0; right: 0; z-index: 1050;
+        background: rgba(9, 13, 26, 0.96); backdrop-filter: blur(24px);
+        border-top: 1px solid rgba(255, 255, 255, 0.14); padding: 12px 18px;
+        display: flex; align-items: center; justify-content: space-between; gap: 14px;
     }
-
-    @@media (min-width: 992px) {
-        .bk-mobile-bar {
-            display: none !important;
-        }
-    }
-
+    @@media (min-width: 992px) { .bk-mobile-bar { display: none !important; } }
     @@media (max-width: 991.98px) {
-        .bk-stage {
-            padding: 20px 0 110px; /* Thêm padding dưới để không bị che bởi thanh ghim */
-        }
-        .bk-container {
-            padding: 0 12px;
-        }
-        .bk-layout {
-            grid-template-columns: 1fr;
-            gap: 20px;
-        }
-        .bk-auditorium-card {
-            padding: 20px 12px;
-            border-radius: 20px;
-        }
-        /* Trên điện thoại, ẩn nút thanh toán trong thẻ tĩnh để tránh trùng lặp */
-        .bk-summary-card #confirmBookingBtn {
-            display: none !important;
-        }
-        .bk-summary-card {
-            position: static;
-            padding: 20px 16px;
-            border-radius: 20px;
-        }
+        .bk-layout { grid-template-columns: 1fr; gap: 20px; }
+        .bk-summary-card #confirmBookingBtn { display: none !important; }
+        .bk-summary-card { position: static; }
     }
 </style>
 
 <section class="bk-stage">
     <div class="bk-container">
-        <!-- Top Nav & Movie Info Header -->
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
             <div>
-                <a asp-controller="Showtimes" asp-action="Index" class="text-white-50 text-decoration-none small d-inline-flex align-items-center gap-1 mb-1 hover-white">
+                <a asp-controller="Showtimes" asp-action="Index" class="text-white-50 text-decoration-none small d-inline-flex align-items-center gap-1 mb-1">
                     <i class="bi bi-arrow-left"></i> Chọn suất chiếu khác
                 </a>
-                <h1 class="text-white fw-bold mb-1" style="font-family:'Space Grotesk',sans-serif;font-size:clamp(1.5rem,2.8vw,2.2rem);">
-                    @(showtime?.MovieTitle ?? "Chọn Ghế Phòng Chiếu")
-                </h1>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h1 class="text-white fw-bold mb-0" style="font-family:'Space Grotesk',sans-serif;font-size:clamp(1.45rem,2.6vw,2.1rem);">
+                        @(showtime?.MovieTitle ?? "Chọn Ghế Phòng Chiếu")
+                    </h1>
+                    <span class="badge rounded-pill px-2 py-1 bg-warning text-dark fw-bold">@ageRating</span>
+                    <span class="badge rounded-pill px-2 py-1 @(showtime?.RoomType == "IMAX" ? "bg-danger text-white" : "bg-info bg-opacity-25 text-info")">
+                        @roomTypeDisplay
+                    </span>
+                </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 text-white-50 small">
                     <span><i class="bi bi-building me-1"></i>@(showtime?.TheaterName ?? "CinemaHub")</span>
                     <span>•</span>
@@ -288,60 +143,131 @@
                 </div>
             </div>
 
-            <button type="button" id="toggleZoomFitBtn" class="btn btn-sm d-md-none rounded-pill px-3 py-2 text-white"
-                    style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);">
-                <i class="bi bi-arrows-angle-contract me-1"></i> Thu vừa màn hình
-            </button>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge rounded-pill px-3 py-2 d-none d-sm-inline-flex align-items-center gap-2"
+                      style="background:rgba(16,185,129,0.12);color:#34D399;border:1px solid rgba(16,185,129,0.3);">
+                    <i class="bi bi-broadcast"></i> Realtime Seat Sync
+                </span>
+                <button type="button" id="toggleZoomFitBtn" class="btn btn-sm d-md-none rounded-pill px-3 py-2 text-white"
+                        style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);">
+                    <i class="bi bi-arrows-angle-contract me-1"></i> Thu vừa
+                </button>
+            </div>
         </div>
 
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger rounded-4 py-2 px-3 small mb-3">@TempData["Error"]</div>
+        }
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success rounded-4 py-2 px-3 small mb-3">@TempData["Success"]</div>
+        }
+
+        @if (activePending != null)
+        {
+            <div class="alert alert-warning rounded-4 py-2 px-3 small mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" id="pendingOrderBanner">
+                <div>
+                    <i class="bi bi-hourglass-split me-1"></i>
+                    Bạn đang có đơn giữ ghế chưa thanh toán <strong>@activePending.BookingCode</strong>
+                    (@activePending.MovieTitle — Ghế: <strong>@string.Join(", ", activePending.Seats.Select(s => s.SeatNumber))</strong>).
+                    Còn lại: <strong class="font-monospace" id="pendingCountdown" data-seconds="@activePending.RemainingSeconds"></strong>.
+                    <span class="text-muted">Nếu tạo đơn thanh toán mới, hệ thống sẽ tự động hủy đơn giữ cũ này.</span>
+                </div>
+                <form asp-action="ReleaseMyPending" method="post" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="showtimeId" value="@(showtime?.ShowtimeId ?? 0)" />
+                    <button type="submit" class="btn btn-sm btn-outline-dark fw-semibold">Hủy giữ ghế cũ</button>
+                </form>
+            </div>
+        }
+
         <div class="bk-layout">
-            <!-- Left: Interactive 3D Auditorium Matrix -->
+            <!-- Left: Auditorium Matrix -->
             <div class="bk-auditorium-card">
                 <div class="bk-screen-wrap">
                     <div class="bk-screen-arc"></div>
-                    <div class="bk-screen-caption">MÀN HÌNH CONG LASER • HƯỚNG NHÌN TRUNG TÂM</div>
+                    <div class="bk-screen-caption">MÀN HÌNH @roomTypeDisplay.ToUpperInvariant() • HƯỚNG NHÌN TRUNG TÂM</div>
                 </div>
 
                 <div class="bk-seat-viewport" id="seatViewport">
-                    <div class="bk-seat-matrix">
-                        @foreach (var row in seatRows)
+                    <div class="bk-seat-matrix" id="seatMatrix">
+                        @foreach (var row in rowGroups)
                         {
+                            var rowOrdered = row.OrderBy(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber.Substring(1))).ToList();
+                            var rowLabel = rowOrdered.FirstOrDefault()?.RowLabel;
+                            if (string.IsNullOrEmpty(rowLabel)) rowLabel = rowOrdered.First().SeatNumber[..1];
+                            var byCol = rowOrdered.ToDictionary(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber.Substring(1)));
+
                             <div class="bk-row">
-                                <span class="bk-row-label">@row.Key</span>
-                                @foreach (var seat in row.OrderBy(s => int.Parse(s.SeatNumber.Substring(1))))
+                                <span class="bk-row-label">@rowLabel</span>
+                                @for (int col = 1; col <= maxCol; col++)
                                 {
-                                    bool isVip = seat.SeatType == "VIP";
-                                    decimal seatPrice = isVip ? basePrice + 15000m : basePrice;
+                                    if (!byCol.TryGetValue(col, out var seat))
+                                    {
+                                        <span class="bk-aisle-gap" aria-hidden="true"></span>
+                                        continue;
+                                    }
+
+                                    bool isMaintenance = seat.SeatState == "Maintenance";
+                                    bool isPending = seat.SeatState == "Pending";
+                                    bool isBooked = seat.SeatState == "Booked";
+                                    bool disabled = isMaintenance || isPending || isBooked;
+
+                                    string typeCls = seat.SeatType == "VIP" ? "seat-vip" : (seat.SeatType == "Couple" ? "seat-couple" : "");
+                                    string stateCls = isMaintenance ? "seat-maintenance" : (isPending ? "seat-pending" : (isBooked ? "seat-booked" : ""));
+
                                     <button type="button"
-                                            class="bk-seat @(isVip ? "seat-vip" : "") @(seat.IsBooked ? "seat-booked" : "")"
+                                            class="bk-seat @typeCls @stateCls"
+                                            id="seat-btn-@seat.SeatId"
                                             data-seat-id="@seat.SeatId"
                                             data-seat-number="@seat.SeatNumber"
+                                            data-row-index="@seat.RowIndex"
+                                            data-col-index="@seat.ColIndex"
                                             data-seat-type="@seat.SeatType"
-                                            data-seat-price="@seatPrice"
-                                            @(seat.IsBooked ? "disabled" : "")
-                                            title="Ghế @seat.SeatNumber (@seat.SeatType) — @seatPrice.ToString("N0") ₫">
-                                        @seat.SeatNumber
+                                            data-couple-group="@(seat.CoupleGroupId ?? "")"
+                                            data-seat-status="@seat.Status"
+                                            data-seat-state="@seat.SeatState"
+                                            data-seat-price="@seat.Price"
+                                            @(disabled ? "disabled" : "")
+                                            title="Ghế @seat.SeatNumber (@seat.SeatType) — @seat.Price.ToString("N0") ₫">
+                                        @if (isMaintenance)
+                                        {
+                                            <i class="bi bi-wrench"></i>
+                                        }
+                                        else
+                                        {
+                                            @seat.SeatNumber
+                                        }
                                     </button>
                                 }
-                                <span class="bk-row-label">@row.Key</span>
+                                <span class="bk-row-label">@rowLabel</span>
                             </div>
                         }
                     </div>
                 </div>
 
-                <!-- Seat Legend (Minimalist & Clean) -->
-                <div class="d-flex flex-wrap justify-content-center gap-4 pt-3 mt-3 border-top border-secondary border-opacity-25 small text-white-50">
+                <!-- Seat Legend -->
+                <div class="d-flex flex-wrap justify-content-center gap-3 pt-3 mt-3 border-top border-secondary border-opacity-25 small text-white-50">
                     <span class="d-inline-flex align-items-center gap-2">
                         <span style="width:16px;height:16px;border-radius:4px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.2);"></span>
-                        Ghế Thường (@basePrice.ToString("N0") ₫)
+                        Thường
                     </span>
                     <span class="d-inline-flex align-items-center gap-2">
                         <span style="width:16px;height:16px;border-radius:4px;background:rgba(245,185,66,0.18);border:1px solid #F5B942;"></span>
-                        Ghế VIP (@((basePrice + 15000m).ToString("N0")) ₫)
+                        VIP
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span style="width:16px;height:16px;border-radius:4px;background:rgba(236,72,153,0.2);border:1px solid #EC4899;"></span>
+                        Ghế Đôi
                     </span>
                     <span class="d-inline-flex align-items-center gap-2">
                         <span style="width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#FF2E55,#FF6B35);"></span>
                         Đang Chọn
+                    </span>
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span style="width:16px;height:16px;border-radius:4px;background:rgba(245,158,11,0.18);border:1px solid #F59E0B;"></span>
+                        Đang Giữ (5p)
                     </span>
                     <span class="d-inline-flex align-items-center gap-2">
                         <span style="width:16px;height:16px;border-radius:4px;background:rgba(255,255,255,0.03);opacity:0.4;"></span>
@@ -350,24 +276,24 @@
                 </div>
             </div>
 
-            <!-- Right: Desktop Boarding Pass Summary -->
+            <!-- Right: Checkout Summary -->
             <div class="bk-summary-card">
                 <div class="d-flex align-items-center justify-content-between mb-3 pb-3 border-bottom border-secondary border-opacity-25">
                     <div>
-                        <span class="badge rounded-pill px-3 py-1 mb-1" style="background:rgba(255,46,85,0.15);color:#FF8FA3;font-size:0.75rem;">Thông Tin Vé</span>
+                        <span class="badge rounded-pill px-3 py-1 mb-1" style="background:rgba(255,46,85,0.15);color:#FF8FA3;font-size:0.75rem;">Đơn Đặt Vé (Tối đa @maxSeats ghế)</span>
                         <h4 class="text-white fw-bold mb-0" style="font-size:1.15rem;">@(showtime?.MovieTitle ?? "Suất chiếu")</h4>
                     </div>
                     <i class="bi bi-ticket-perforated fs-2 text-white-50"></i>
                 </div>
 
-                <div class="d-flex flex-column gap-2 mb-4 small">
+                <div class="d-flex flex-column gap-2 mb-3 small">
                     <div class="d-flex justify-content-between">
                         <span class="text-white-50">Cụm rạp:</span>
                         <strong class="text-white">@(showtime?.TheaterName ?? "CinemaHub")</strong>
                     </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-white-50">Phòng chiếu:</span>
-                        <strong class="text-white">@(showtime?.RoomName ?? "Phòng 1")</strong>
+                        <strong class="text-info">@(showtime?.RoomName ?? "Phòng 1") (@roomTypeDisplay)</strong>
                     </div>
                     <div class="d-flex justify-content-between">
                         <span class="text-white-50">Suất chiếu:</span>
@@ -375,23 +301,29 @@
                     </div>
                     <div class="d-flex justify-content-between pt-2 border-top border-secondary border-opacity-25">
                         <span class="text-white-50">Ghế đã chọn:</span>
-                        <strong class="text-white" id="selectedSeatLabel">Chưa chọn ghế</strong>
+                        <strong class="text-white text-end" id="selectedSeatLabel">Chưa chọn ghế</strong>
                     </div>
                     <div class="d-flex justify-content-between">
-                        <span class="text-white-50">Hạng ghế:</span>
-                        <strong class="text-white" id="selectedSeatTypeLabel">—</strong>
+                        <span class="text-white-50">Số lượng:</span>
+                        <strong class="text-white" id="selectedSeatCountLabel">0 ghế</strong>
                     </div>
                 </div>
 
+                <!-- Rules Notice -->
+                <div class="p-2 px-3 rounded-3 mb-3 small" style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.22);color:#93C5FD;">
+                    <i class="bi bi-shield-check me-1"></i>
+                    Ghế chỉ khóa trong <strong>@holdMinutes phút</strong> khi bạn bấm Thanh toán (đồng bộ VNPay). Không để trống 1 ghế lẻ sát biên hoặc ở giữa.
+                </div>
+
                 <!-- Payment Method Selector -->
-                <div class="mb-4">
+                <div class="mb-3">
                     <label class="text-white-50 small fw-bold text-uppercase mb-2 d-block" style="font-size:0.75rem;">Phương Thức Thanh Toán</label>
                     <div class="d-flex flex-column gap-2">
                         <label class="bk-pay-option">
                             <input type="radio" name="paymentMethodRadio" value="VnPay" checked class="form-check-input m-0" />
                             <div>
-                                <div class="text-white fw-bold small">Cổng VNPAY (QR / ATM / Thẻ Quốc Tế)</div>
-                                <div class="text-white-50" style="font-size:0.73rem;">Xác thực vé điện tử QR tự động</div>
+                                <div class="text-white fw-bold small">Cổng VNPAY (QR / ATM / Quốc Tế)</div>
+                                <div class="text-white-50" style="font-size:0.73rem;">Hết hạn giữ ghế sau @holdMinutes phút • Gửi QR về Gmail</div>
                             </div>
                         </label>
 
@@ -400,13 +332,23 @@
                             <label class="bk-pay-option">
                                 <input type="radio" name="paymentMethodRadio" value="Cash" class="form-check-input m-0" />
                                 <div>
-                                    <div class="text-white fw-bold small">Thu Tiền Mặt Tại Quầy (Nhân Viên)</div>
-                                    <div class="text-white-50" style="font-size:0.73rem;">In vé trực tiếp cho khách tại rạp</div>
+                                    <div class="text-white fw-bold small">POS Thu Tiền Mặt (Staff/Admin)</div>
+                                    <div class="text-white-50" style="font-size:0.73rem;">Bỏ qua luật ghế lẻ • Xuất vé ngay</div>
                                 </div>
                             </label>
                         }
                     </div>
                 </div>
+
+                @if (needsAgeConfirm)
+                {
+                    <div class="form-check mb-3 p-2 ps-4 rounded-3" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);">
+                        <input class="form-check-input" type="checkbox" id="ageConfirmCheckbox" />
+                        <label class="form-check-label small text-warning" for="ageConfirmCheckbox">
+                            Tôi xác nhận khán giả đủ độ tuổi xem phim phân loại <strong>@ageRating</strong>.
+                        </label>
+                    </div>
+                }
 
                 <div class="d-flex align-items-baseline justify-content-between mb-3 pt-3 border-top border-secondary border-opacity-25">
                     <span class="text-white-50 fw-semibold">Tổng thanh toán:</span>
@@ -415,13 +357,12 @@
 
                 <div id="bookingFeedback" class="alert d-none py-2 px-3 small mb-3"></div>
 
-                <!-- Desktop Checkout Button -->
                 <button type="button"
                         id="confirmBookingBtn"
                         disabled
                         class="btn w-100 py-3 fw-bold text-white text-nowrap d-flex align-items-center justify-content-center gap-2"
                         style="background:linear-gradient(135deg,#FF2E55,#FF6B35);border-radius:14px;box-shadow:0 12px 28px rgba(255,46,85,0.38);border:none;min-height:50px;">
-                    <span>Thanh Toán &amp; Giữ Ghế</span>
+                    <span>Thanh Toán &amp; Giữ Ghế (@holdMinutes Phút)</span>
                     <i class="bi bi-arrow-right"></i>
                 </button>
 
@@ -429,24 +370,21 @@
                 <form id="vnpay-form" asp-controller="Payment" asp-action="CreateVnPayUrl" method="post" class="d-none">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="ShowtimeId" value="@(showtime?.ShowtimeId ?? 0)" />
-                    <input type="hidden" name="SeatId" id="vnpaySeatIdInput" value="" />
+                    <input type="hidden" name="SeatIdsCsv" id="vnpaySeatIdsInput" value="" />
                     <input type="hidden" name="PaymentMethod" value="VnPay" />
+                    <input type="hidden" name="AgeConfirmed" id="vnpayAgeConfirmedInput" value="@((!needsAgeConfirm).ToString().ToLower())" />
                 </form>
             </div>
         </div>
     </div>
 </section>
 
-<!-- =========================================================================
-     MOBILE STICKY BOTTOM DOCK (GHIM ĐÁY MÀN HÌNH ĐIỆN THOẠI)
-     Người dùng chạm ghế là thanh đáy cập nhật tức thì, bấm thanh toán ngay
-     ========================================================================= -->
+<!-- Mobile Sticky Bar -->
 <div class="bk-mobile-bar" id="mobileStickyBar">
     <div class="d-flex flex-column text-start" style="line-height:1.25;">
         <div class="d-flex align-items-center gap-1">
             <span class="text-white-50 small">Ghế:</span>
             <strong class="text-white" id="mobileSeatLabel">Chưa chọn</strong>
-            <span id="mobileSeatTypeBadge" class="badge rounded-pill d-none ms-1" style="font-size:0.68rem;background:rgba(255,255,255,0.1);color:#e2e8f0;"></span>
         </div>
         <div class="d-flex align-items-center gap-1 mt-1">
             <span class="text-white-50 small">Tổng:</span>
@@ -454,17 +392,17 @@
         </div>
     </div>
 
-    <button type="button"
-            id="mobileConfirmBtn"
-            disabled
+    <button type="button" id="mobileConfirmBtn" disabled
             class="btn fw-bold px-4 py-2 text-nowrap d-flex align-items-center gap-2"
-            style="min-height:46px;border-radius:12px;background:linear-gradient(135deg,#FF2E55,#FF6B35);color:#fff;border:none;box-shadow:0 8px 20px rgba(255,46,85,0.4);font-size:0.95rem;">
+            style="min-height:46px;border-radius:12px;background:linear-gradient(135deg,#FF2E55,#FF6B35);color:#fff;border:none;font-size:0.95rem;">
         <span>Thanh Toán</span>
         <i class="bi bi-arrow-right"></i>
     </button>
 </div>
 
 @section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+    <script src="~/js/seat-validator.js" asp-append-version="true"></script>
     <script>
         window.addEventListener('pageshow', function (event) {
             if (event.persisted || sessionStorage.getItem('vnpay_redirecting') === 'true') {
@@ -474,110 +412,184 @@
         });
 
         document.addEventListener('DOMContentLoaded', function () {
-            var seatBtns = document.querySelectorAll('.bk-seat:not(.seat-booked)');
+            var showtimeId = @(showtime?.ShowtimeId ?? 0);
+            var maxSeats = @maxSeats;
+            var needsAgeConfirm = @(needsAgeConfirm.ToString().ToLower());
+            var isStaffOrAdmin = @(isStaffOrAdmin.ToString().ToLower());
+
             var seatLabel = document.getElementById('selectedSeatLabel');
-            var typeLabel = document.getElementById('selectedSeatTypeLabel');
+            var countLabel = document.getElementById('selectedSeatCountLabel');
             var priceLabel = document.getElementById('selectedSeatPriceLabel');
             var confirmBtn = document.getElementById('confirmBookingBtn');
-
-            // Mobile sticky bar elements
             var mobileSeatLabel = document.getElementById('mobileSeatLabel');
-            var mobileTypeBadge = document.getElementById('mobileSeatTypeBadge');
             var mobilePriceLabel = document.getElementById('mobileSeatPriceLabel');
             var mobileConfirmBtn = document.getElementById('mobileConfirmBtn');
-
             var vnpayForm = document.getElementById('vnpay-form');
-            var vnpaySeatInput = document.getElementById('vnpaySeatIdInput');
+            var vnpaySeatIdsInput = document.getElementById('vnpaySeatIdsInput');
+            var vnpayAgeInput = document.getElementById('vnpayAgeConfirmedInput');
+            var ageCheckbox = document.getElementById('ageConfirmCheckbox');
             var feedbackEl = document.getElementById('bookingFeedback');
             var zoomBtn = document.getElementById('toggleZoomFitBtn');
             var viewport = document.getElementById('seatViewport');
 
-            var selectedSeat = null;
-            var showtimeId = @(showtime?.ShowtimeId ?? 0);
+            var selectedIds = new Set();
 
             if (zoomBtn && viewport) {
-                if (window.innerWidth < 768) {
-                    viewport.classList.add('zoom-fit');
+                if (window.innerWidth < 768) viewport.classList.add('zoom-fit');
+                zoomBtn.addEventListener('click', function () { viewport.classList.toggle('zoom-fit'); });
+            }
+
+            // Countdown cho đơn Pending nếu có
+            var cdEl = document.getElementById('pendingCountdown');
+            if (cdEl) {
+                var sec = parseInt(cdEl.getAttribute('data-seconds') || '0', 10);
+                function tickCd() {
+                    if (sec <= 0) {
+                        var banner = document.getElementById('pendingOrderBanner');
+                        if (banner) banner.remove();
+                        return;
+                    }
+                    var m = Math.floor(sec / 60);
+                    var s = sec % 60;
+                    cdEl.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+                    sec--;
+                    setTimeout(tickCd, 1000);
                 }
-                zoomBtn.addEventListener('click', function () {
-                    viewport.classList.toggle('zoom-fit');
+                tickCd();
+            }
+
+            function collectSeatsData() {
+                return Array.from(document.querySelectorAll('.bk-seat')).map(function (btn) {
+                    var state = btn.getAttribute('data-seat-state') || 'Available';
+                    return {
+                        seatId: parseInt(btn.getAttribute('data-seat-id'), 10),
+                        seatNumber: btn.getAttribute('data-seat-number'),
+                        rowIndex: parseInt(btn.getAttribute('data-row-index') || '0', 10),
+                        colIndex: parseInt(btn.getAttribute('data-col-index') || '0', 10),
+                        seatType: btn.getAttribute('data-seat-type') || 'Standard',
+                        coupleGroupId: btn.getAttribute('data-couple-group') || '',
+                        status: btn.getAttribute('data-seat-status') || 'Active',
+                        seatState: state,
+                        isBooked: state !== 'Available',
+                        price: parseFloat(btn.getAttribute('data-seat-price') || '0'),
+                        el: btn
+                    };
+                });
+            }
+
+            function isPosModeSelected() {
+                if (!isStaffOrAdmin) return false;
+                var radio = document.querySelector('input[name="paymentMethodRadio"]:checked');
+                return radio && radio.value === 'Cash';
+            }
+
+            function clearOrphanHighlights() {
+                document.querySelectorAll('.bk-seat.seat-orphan-warn').forEach(function (el) {
+                    el.classList.remove('seat-orphan-warn');
                 });
             }
 
             function updateUI() {
-                if (selectedSeat) {
-                    var seatText = 'Ghế ' + selectedSeat.number;
-                    var typeText = selectedSeat.type === 'VIP' ? 'Ghế VIP (+15,000đ)' : 'Ghế Tiêu Chuẩn';
-                    var priceText = selectedSeat.price.toLocaleString('vi-VN') + ' ₫';
+                clearOrphanHighlights();
+                var allSeats = collectSeatsData();
+                var chosen = allSeats.filter(function (s) { return selectedIds.has(s.seatId); });
+                var total = chosen.reduce(function (sum, s) { return sum + s.price; }, 0);
+                var seatNames = chosen.map(function (s) { return s.seatNumber; }).join(', ');
+                var priceStr = total.toLocaleString('vi-VN') + ' ₫';
 
-                    // Desktop update
-                    if (seatLabel) seatLabel.textContent = seatText;
-                    if (typeLabel) typeLabel.textContent = typeText;
-                    if (priceLabel) priceLabel.textContent = priceText;
-                    if (confirmBtn) confirmBtn.disabled = false;
+                if (seatLabel) seatLabel.textContent = chosen.length ? seatNames : 'Chưa chọn ghế';
+                if (countLabel) countLabel.textContent = chosen.length + ' ghế';
+                if (priceLabel) priceLabel.textContent = priceStr;
+                if (mobileSeatLabel) mobileSeatLabel.textContent = chosen.length ? seatNames : 'Chưa chọn';
+                if (mobilePriceLabel) mobilePriceLabel.textContent = priceStr;
+                if (vnpaySeatIdsInput) vnpaySeatIdsInput.value = Array.from(selectedIds).join(',');
 
-                    // Mobile bar update
-                    if (mobileSeatLabel) mobileSeatLabel.textContent = selectedSeat.number;
-                    if (mobileTypeBadge) {
-                        mobileTypeBadge.textContent = selectedSeat.type;
-                        mobileTypeBadge.className = 'badge rounded-pill ms-1 ' + (selectedSeat.type === 'VIP' ? 'bg-warning text-dark' : 'bg-secondary text-white');
-                        mobileTypeBadge.classList.remove('d-none');
-                    }
-                    if (mobilePriceLabel) mobilePriceLabel.textContent = priceText;
-                    if (mobileConfirmBtn) mobileConfirmBtn.disabled = false;
-
-                    if (vnpaySeatInput) vnpaySeatInput.value = selectedSeat.id;
-                } else {
-                    // Desktop reset
-                    if (seatLabel) seatLabel.textContent = 'Chưa chọn ghế';
-                    if (typeLabel) typeLabel.textContent = '—';
-                    if (priceLabel) priceLabel.textContent = '0 ₫';
+                if (chosen.length === 0) {
+                    if (feedbackEl) feedbackEl.className = 'alert d-none py-2 px-3 small mb-3';
                     if (confirmBtn) confirmBtn.disabled = true;
-
-                    // Mobile bar reset
-                    if (mobileSeatLabel) mobileSeatLabel.textContent = 'Chưa chọn';
-                    if (mobileTypeBadge) mobileTypeBadge.classList.add('d-none');
-                    if (mobilePriceLabel) mobilePriceLabel.textContent = '0 ₫';
                     if (mobileConfirmBtn) mobileConfirmBtn.disabled = true;
+                    return;
+                }
 
-                    if (vnpaySeatInput) vnpaySeatInput.value = '';
+                var validation = window.CinemaSeatValidator.validate(allSeats, selectedIds, {
+                    bypassOrphanRule: isPosModeSelected(),
+                    maxSeats: maxSeats
+                });
+
+                if (!validation.isValid) {
+                    if (feedbackEl) {
+                        feedbackEl.className = 'alert alert-warning py-2 px-3 small mb-3';
+                        feedbackEl.textContent = validation.errorMessage;
+                    }
+                    (validation.offendingSeatIds || []).forEach(function (oid) {
+                        var el = document.getElementById('seat-btn-' + oid);
+                        if (el) el.classList.add('seat-orphan-warn');
+                    });
+                    if (confirmBtn) confirmBtn.disabled = true;
+                    if (mobileConfirmBtn) mobileConfirmBtn.disabled = true;
+                } else {
+                    if (feedbackEl) feedbackEl.className = 'alert d-none py-2 px-3 small mb-3';
+                    if (confirmBtn) confirmBtn.disabled = false;
+                    if (mobileConfirmBtn) mobileConfirmBtn.disabled = false;
                 }
             }
 
-            seatBtns.forEach(function (btn) {
+            document.querySelectorAll('.bk-seat').forEach(function (btn) {
                 btn.addEventListener('click', function () {
-                    if (selectedSeat && selectedSeat.el === btn) {
-                        btn.classList.remove('seat-selected');
-                        selectedSeat = null;
-                    } else {
-                        seatBtns.forEach(function (b) { b.classList.remove('seat-selected'); });
-                        btn.classList.add('seat-selected');
-                        selectedSeat = {
-                            el: btn,
-                            id: parseInt(btn.getAttribute('data-seat-id'), 10),
-                            number: btn.getAttribute('data-seat-number'),
-                            type: btn.getAttribute('data-seat-type'),
-                            price: parseFloat(btn.getAttribute('data-seat-price'))
-                        };
+                    if (btn.disabled) return;
+                    var sid = parseInt(btn.getAttribute('data-seat-id'), 10);
+                    var coupleGrp = btn.getAttribute('data-couple-group');
+                    var targetBtns = [btn];
+
+                    if (coupleGrp) {
+                        targetBtns = Array.from(document.querySelectorAll('.bk-seat[data-couple-group="' + coupleGrp + '"]'));
+                        if (targetBtns.some(function (b) { return b.disabled; })) return;
                     }
+
+                    var removing = selectedIds.has(sid);
+                    if (!removing && !isPosModeSelected() && selectedIds.size + targetBtns.length > maxSeats) {
+                        if (feedbackEl) {
+                            feedbackEl.className = 'alert alert-warning py-2 px-3 small mb-3';
+                            feedbackEl.textContent = 'Mỗi đơn trực tuyến chỉ được chọn tối đa ' + maxSeats + ' ghế.';
+                        }
+                        return;
+                    }
+
+                    targetBtns.forEach(function (b) {
+                        var id = parseInt(b.getAttribute('data-seat-id'), 10);
+                        if (removing) {
+                            selectedIds.delete(id);
+                            b.classList.remove('seat-selected');
+                        } else {
+                            selectedIds.add(id);
+                            b.classList.add('seat-selected');
+                        }
+                    });
                     updateUI();
                 });
             });
 
-            async function processCheckout(triggerBtn) {
-                if (!selectedSeat) return;
+            document.querySelectorAll('input[name="paymentMethodRadio"]').forEach(function (r) {
+                r.addEventListener('change', updateUI);
+            });
+
+            async function processCheckout() {
+                if (selectedIds.size === 0) return;
+
+                if (needsAgeConfirm && ageCheckbox && !ageCheckbox.checked) {
+                    if (feedbackEl) {
+                        feedbackEl.className = 'alert alert-danger py-2 px-3 small mb-3';
+                        feedbackEl.textContent = 'Vui lòng tích xác nhận độ tuổi @ageRating trước khi thanh toán.';
+                    }
+                    return;
+                }
 
                 var methodRadio = document.querySelector('input[name="paymentMethodRadio"]:checked');
                 var paymentMethod = methodRadio ? methodRadio.value : 'VnPay';
+                if (vnpayAgeInput) vnpayAgeInput.value = (!needsAgeConfirm || (ageCheckbox && ageCheckbox.checked)) ? 'true' : 'false';
 
-                if (confirmBtn) {
-                    confirmBtn.disabled = true;
-                    confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Đang xử lý...';
-                }
-                if (mobileConfirmBtn) {
-                    mobileConfirmBtn.disabled = true;
-                    mobileConfirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Đang xử lý...';
-                }
+                if (confirmBtn) confirmBtn.disabled = true;
+                if (mobileConfirmBtn) mobileConfirmBtn.disabled = true;
 
                 if (paymentMethod === 'VnPay') {
                     sessionStorage.setItem('vnpay_redirecting', 'true');
@@ -585,69 +597,93 @@
                     return;
                 }
 
-                // Cash booking via REST API for Staff/Admin
+                // POS Cash cho Staff/Admin
                 try {
-                    var csrfToken = (window.CinemaSecurity && window.CinemaSecurity.getCsrfToken)
-                        ? window.CinemaSecurity.getCsrfToken()
-                        : (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
-
-                    var res = await fetch('/api/TicketsApi/book', {
+                    var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    var res = await fetch('/api/PosApi/book', {
                         method: 'POST',
-                        headers: { 
+                        headers: {
                             'Content-Type': 'application/json',
                             'RequestVerificationToken': csrfToken
                         },
                         body: JSON.stringify({
                             showtimeId: showtimeId,
-                            seatId: selectedSeat.id,
-                            paymentMethod: paymentMethod
+                            seatIds: Array.from(selectedIds),
+                            paymentMethod: 'Cash'
                         })
                     });
                     var data = await res.json();
                     if (res.ok) {
                         if (feedbackEl) {
                             feedbackEl.className = 'alert alert-success py-2 px-3 small mb-3';
-                            feedbackEl.textContent = data.message || 'Đặt vé thành công!';
+                            feedbackEl.textContent = 'Xuất vé quầy thành công! Mã vé: ' + (data.bookingCode || '');
                         }
-                        setTimeout(function () {
-                            window.location.href = '@Url.Action("MyTickets", "Booking")';
-                        }, 900);
+                        setTimeout(function () { window.location.reload(); }, 900);
                     } else {
                         if (feedbackEl) {
                             feedbackEl.className = 'alert alert-danger py-2 px-3 small mb-3';
-                            feedbackEl.textContent = data.message || 'Không thể đặt ghế này.';
+                            feedbackEl.textContent = data.message || 'Không thể xuất vé.';
                         }
-                        if (confirmBtn) {
-                            confirmBtn.disabled = false;
-                            confirmBtn.innerHTML = '<span>Thanh Toán & Giữ Ghế</span> <i class="bi bi-arrow-right"></i>';
-                        }
-                        if (mobileConfirmBtn) {
-                            mobileConfirmBtn.disabled = false;
-                            mobileConfirmBtn.innerHTML = '<span>Thanh Toán</span> <i class="bi bi-arrow-right"></i>';
-                        }
+                        updateUI();
                     }
-                } catch (err) {
+                } catch (e) {
                     if (feedbackEl) {
                         feedbackEl.className = 'alert alert-danger py-2 px-3 small mb-3';
                         feedbackEl.textContent = 'Lỗi kết nối máy chủ.';
                     }
-                    if (confirmBtn) {
-                        confirmBtn.disabled = false;
-                        confirmBtn.innerHTML = '<span>Thanh Toán & Giữ Ghế</span> <i class="bi bi-arrow-right"></i>';
-                    }
-                    if (mobileConfirmBtn) {
-                        mobileConfirmBtn.disabled = false;
-                        mobileConfirmBtn.innerHTML = '<span>Thanh Toán</span> <i class="bi bi-arrow-right"></i>';
-                    }
+                    updateUI();
                 }
             }
 
-            if (confirmBtn) {
-                confirmBtn.addEventListener('click', function () { processCheckout(confirmBtn); });
+            if (confirmBtn) confirmBtn.addEventListener('click', processCheckout);
+            if (mobileConfirmBtn) mobileConfirmBtn.addEventListener('click', processCheckout);
+
+            // SignalR Realtime Seat Sync
+            if (window.signalR && showtimeId > 0) {
+                var conn = new signalR.HubConnectionBuilder()
+                    .withUrl('/hubs/seats')
+                    .withAutomaticReconnect()
+                    .build();
+
+                conn.on('SeatsUpdated', function (payload) {
+                    if (!payload || payload.showtimeId !== showtimeId) return;
+                    (payload.seatIds || []).forEach(function (id) {
+                        var btn = document.getElementById('seat-btn-' + id);
+                        if (!btn) return;
+                        btn.setAttribute('data-seat-state', payload.seatState);
+                        btn.classList.remove('seat-booked', 'seat-pending', 'seat-maintenance');
+
+                        if (payload.seatState === 'Available') {
+                            if (btn.getAttribute('data-seat-status') === 'Active') {
+                                btn.disabled = false;
+                            }
+                        } else if (payload.seatState === 'Pending') {
+                            btn.classList.add('seat-pending');
+                            btn.disabled = true;
+                            selectedIds.delete(id);
+                            btn.classList.remove('seat-selected');
+                        } else if (payload.seatState === 'Booked') {
+                            btn.classList.add('seat-booked');
+                            btn.disabled = true;
+                            selectedIds.delete(id);
+                            btn.classList.remove('seat-selected');
+                        }
+                    });
+                    updateUI();
+                });
+
+                conn.on('RoomLayoutChanged', function (payload) {
+                    if (payload && payload.showtimeId === showtimeId) {
+                        window.location.reload();
+                    }
+                });
+
+                conn.start().then(function () {
+                    conn.invoke('JoinShowtime', showtimeId);
+                }).catch(function () { /* fallback im lặng nếu proxy chặn ws */ });
             }
-            if (mobileConfirmBtn) {
-                mobileConfirmBtn.addEventListener('click', function () { processCheckout(mobileConfirmBtn); });
-            }
+
+            updateUI();
         });
     </script>
 }

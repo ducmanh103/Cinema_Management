@@ -5,6 +5,8 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
+using CinemaManagement.Models;
+using CinemaManagement.Models.ViewModels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -230,6 +232,213 @@ namespace CinemaManagement.Services
             {
                 _logger.LogError(ex, "❌ Lỗi khi gửi email MFA Admin tới {Email}", toEmail);
                 return false;
+            }
+        }
+
+        public async Task<bool> SendTicketConfirmationEmailAsync(TicketEmailDto dto)
+        {
+            var smtpHost = GetConfigValue("Smtp:Host", "SMTP_HOST");
+            var smtpPortStr = GetConfigValue("Smtp:Port", "SMTP_PORT") ?? "587";
+            var smtpUser = GetConfigValue("Smtp:Username", "SMTP_USER");
+            var smtpPass = GetConfigValue("Smtp:Password", "SMTP_PASS");
+            var fromEmail = GetConfigValue("Smtp:FromEmail", "SMTP_FROM") ?? smtpUser ?? "tickets@cinemahubvn.io.vn";
+
+            if (fromEmail.Contains('<') && fromEmail.Contains('>'))
+            {
+                var start = fromEmail.IndexOf('<') + 1;
+                var end = fromEmail.IndexOf('>', start);
+                if (end > start)
+                    fromEmail = fromEmail[start..end].Trim();
+            }
+            fromEmail = fromEmail.Trim('"').Trim();
+
+            if (string.IsNullOrWhiteSpace(smtpHost) || string.IsNullOrWhiteSpace(smtpUser) || string.IsNullOrWhiteSpace(smtpPass))
+            {
+                _logger.LogWarning("📧 [SMTP chưa cấu hình] Vé điện tử {BookingCode} cho {Email} ({Seats}).",
+                    dto.BookingCode, dto.ToEmail, string.Join(", ", dto.SeatLabels));
+                return false;
+            }
+
+            int smtpPort = int.TryParse(smtpPortStr, out var p) ? p : 587;
+            var subject = $"[CinemaHub] Vé xem phim {dto.MovieTitle} ({dto.BookingCode})";
+            var rawMime = BuildTicketConfirmationMime(fromEmail, dto.ToEmail.Trim(), subject, dto);
+
+            try
+            {
+                await SendSmtpRawMimeAsync(
+                    smtpHost,
+                    smtpPort,
+                    smtpUser,
+                    smtpPass,
+                    fromEmail,
+                    dto.ToEmail.Trim(),
+                    rawMime);
+
+                _logger.LogInformation("🎟️ Đã gửi vé điện tử QR {BookingCode} tới {Email} qua {Host}:{Port}",
+                    dto.BookingCode, dto.ToEmail, smtpHost, smtpPort);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "❌ Lỗi khi gửi vé điện tử {BookingCode} tới {Email}", dto.BookingCode, dto.ToEmail);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Tạo MIME multipart/related nhúng ảnh QR PNG inline (cid:ticket-qr@cinemahub) để Gmail hiển thị trực tiếp.
+        /// </summary>
+        public static string BuildTicketConfirmationMime(string fromEmail, string toEmail, string subject, TicketEmailDto dto)
+        {
+            var safeName = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(dto.CustomerName) ? toEmail : dto.CustomerName);
+            var safeMovie = WebUtility.HtmlEncode(dto.MovieTitle);
+            var safeTheater = WebUtility.HtmlEncode(dto.TheaterName);
+            var safeAddress = WebUtility.HtmlEncode(dto.TheaterAddress ?? "");
+            var safeRoom = WebUtility.HtmlEncode($"{dto.RoomName} • {StatusConstants.RoomType.GetDisplayName(dto.RoomType)}");
+            var safeSeats = WebUtility.HtmlEncode(string.Join(", ", dto.SeatLabels));
+            var safeCode = WebUtility.HtmlEncode(dto.BookingCode);
+            var safeAge = WebUtility.HtmlEncode(dto.AgeRating);
+            var safeMethod = WebUtility.HtmlEncode(dto.PaymentMethod);
+            var timeStr = dto.StartTime == default ? "" : dto.StartTime.ToString("HH:mm — dd/MM/yyyy");
+
+            string qrBlock = dto.QrPngBytes != null && dto.QrPngBytes.Length > 0
+                ? "<img src='cid:ticket-qr@cinemahub' alt='QR Ticket' style='width:180px;height:180px;border-radius:12px;background:#ffffff;padding:8px;display:block;margin:0 auto;' />"
+                : $"<div style='font-family:monospace;font-size:20px;font-weight:bold;color:#ffffff;'>{safeCode}</div>";
+
+            string htmlBody = $@"
+<div style='font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;background:#0d1117;color:#f0f6fc;padding:28px;border-radius:16px;border:1px solid #30363d;'>
+    <div style='text-align:center;margin-bottom:20px;'>
+        <div style='display:inline-block;padding:6px 14px;background:rgba(229,57,53,0.16);border:1px solid #e53935;color:#ff6b6b;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:1px;'>
+            VÉ ĐIỆN TỬ CINEMAHUB • {safeCode}
+        </div>
+    </div>
+    <h2 style='color:#ffffff;margin:0 0 8px 0;text-align:center;'>{safeMovie} <span style='font-size:13px;background:#f59e0b;color:#111;padding:2px 8px;border-radius:6px;vertical-align:middle;'>{safeAge}</span></h2>
+    <p style='color:#8b949e;text-align:center;margin:0 0 24px 0;'>Xin chào <strong>{safeName}</strong>, vé của bạn đã được xác nhận thanh toán thành công.</p>
+
+    <div style='background:#161b22;border:1px dashed #3b4252;border-radius:14px;padding:20px;text-align:center;margin-bottom:22px;'>
+        {qrBlock}
+        <div style='margin-top:10px;font-family:monospace;font-size:16px;font-weight:800;color:#f5b942;letter-spacing:1px;'>{safeCode}</div>
+        <div style='font-size:12px;color:#8b949e;margin-top:4px;'>Đưa mã QR này tại cổng soát vé trước giờ chiếu 15 phút</div>
+    </div>
+
+    <table style='width:100%;border-collapse:collapse;font-size:14px;color:#cbd5e1;'>
+        <tr><td style='padding:8px 0;color:#8b949e;'>Cụm rạp:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#ffffff;'>{safeTheater}</td></tr>
+        {(string.IsNullOrEmpty(safeAddress) ? "" : $"<tr><td style='padding:4px 0;color:#8b949e;'>Địa chỉ:</td><td style='padding:4px 0;text-align:right;font-size:12px;color:#94a3b8;'>{safeAddress}</td></tr>")}
+        <tr><td style='padding:8px 0;color:#8b949e;'>Phòng chiếu:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#38bdf8;'>{safeRoom}</td></tr>
+        <tr><td style='padding:8px 0;color:#8b949e;'>Suất chiếu:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#ffffff;'>{WebUtility.HtmlEncode(timeStr)}</td></tr>
+        <tr><td style='padding:8px 0;color:#8b949e;'>Số ghế:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#f5b942;'>{safeSeats}</td></tr>
+        <tr><td style='padding:8px 0;color:#8b949e;'>Thanh toán ({safeMethod}):</td><td style='padding:8px 0;text-align:right;font-weight:800;color:#34d399;font-size:16px;'>{dto.TotalAmount:N0} ₫</td></tr>
+    </table>
+
+    <div style='margin-top:22px;padding-top:16px;border-top:1px solid #30363d;font-size:12px;color:#8b949e;line-height:1.6;'>
+        Lưu ý: Vé đã thanh toán chỉ hỗ trợ hủy trực tuyến trước giờ chiếu tối thiểu 60 phút và trước khi quét QR vào rạp. Chúc bạn có buổi xem phim tuyệt vời!
+    </div>
+</div>";
+
+            var boundary = $"=_CinemaHub_{Guid.NewGuid():N}";
+            var encodedSubject = "=?UTF-8?B?" + Convert.ToBase64String(Encoding.UTF8.GetBytes(subject)) + "?=";
+            var encodedFromName = "=?UTF-8?B?" + Convert.ToBase64String(Encoding.UTF8.GetBytes("CinemaHub Tickets")) + "?=";
+            var htmlB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(htmlBody), Base64FormattingOptions.InsertLineBreaks);
+            var messageId = $"<{Guid.NewGuid():N}@cinemahubvn.io.vn>";
+            var dateHeader = DateTimeOffset.UtcNow.ToString("r");
+
+            var sb = new StringBuilder();
+            sb.Append($"From: {encodedFromName} <{fromEmail}>\r\n");
+            sb.Append($"To: <{toEmail}>\r\n");
+            sb.Append($"Subject: {encodedSubject}\r\n");
+            sb.Append($"Date: {dateHeader}\r\n");
+            sb.Append($"Message-ID: {messageId}\r\n");
+            sb.Append("MIME-Version: 1.0\r\n");
+            sb.Append($"Content-Type: multipart/related; boundary=\"{boundary}\"\r\n");
+            sb.Append("\r\n");
+
+            // Part 1: HTML body
+            sb.Append($"--{boundary}\r\n");
+            sb.Append("Content-Type: text/html; charset=utf-8\r\n");
+            sb.Append("Content-Transfer-Encoding: base64\r\n");
+            sb.Append("\r\n");
+            sb.Append(htmlB64);
+            sb.Append("\r\n");
+
+            // Part 2: Inline QR PNG
+            if (dto.QrPngBytes != null && dto.QrPngBytes.Length > 0)
+            {
+                var qrB64 = Convert.ToBase64String(dto.QrPngBytes, Base64FormattingOptions.InsertLineBreaks);
+                sb.Append($"--{boundary}\r\n");
+                sb.Append("Content-Type: image/png; name=\"ticket-qr.png\"\r\n");
+                sb.Append("Content-Transfer-Encoding: base64\r\n");
+                sb.Append("Content-ID: <ticket-qr@cinemahub>\r\n");
+                sb.Append("Content-Disposition: inline; filename=\"ticket-qr.png\"\r\n");
+                sb.Append("\r\n");
+                sb.Append(qrB64);
+                sb.Append("\r\n");
+            }
+
+            sb.Append($"--{boundary}--\r\n.");
+            return sb.ToString();
+        }
+
+        private static async Task SendSmtpRawMimeAsync(
+            string host,
+            int port,
+            string username,
+            string password,
+            string fromEmail,
+            string toEmail,
+            string rawMimeWithDot)
+        {
+            using var tcp = new TcpClient();
+            using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await tcp.ConnectAsync(host, port, cts.Token);
+
+            Stream activeStream = tcp.GetStream();
+            SslStream? sslStream = null;
+
+            try
+            {
+                if (port == 465)
+                {
+                    sslStream = new SslStream(activeStream, leaveInnerStreamOpen: false);
+                    await sslStream.AuthenticateAsClientAsync(host);
+                    activeStream = sslStream;
+
+                    await ReadSmtpResponseAsync(activeStream, expectedPrefix: "220");
+                    await SendSmtpCommandAsync(activeStream, "EHLO cinemahubvn.io.vn", "250");
+                }
+                else
+                {
+                    await ReadSmtpResponseAsync(activeStream, expectedPrefix: "220");
+                    await SendSmtpCommandAsync(activeStream, "EHLO cinemahubvn.io.vn", "250");
+                    await SendSmtpCommandAsync(activeStream, "STARTTLS", "220");
+
+                    sslStream = new SslStream(activeStream, leaveInnerStreamOpen: false);
+                    await sslStream.AuthenticateAsClientAsync(host);
+                    activeStream = sslStream;
+
+                    await SendSmtpCommandAsync(activeStream, "EHLO cinemahubvn.io.vn", "250");
+                }
+
+                var plainToken = Convert.ToBase64String(Encoding.UTF8.GetBytes($"\0{username}\0{password}"));
+                await WriteLineAsync(activeStream, $"AUTH PLAIN {plainToken}");
+                var authResp = await ReadSmtpResponseRawAsync(activeStream);
+
+                if (!authResp.StartsWith("235", StringComparison.Ordinal))
+                {
+                    await SendSmtpCommandAsync(activeStream, "AUTH LOGIN", "334");
+                    await SendSmtpCommandAsync(activeStream, Convert.ToBase64String(Encoding.UTF8.GetBytes(username)), "334");
+                    await SendSmtpCommandAsync(activeStream, Convert.ToBase64String(Encoding.UTF8.GetBytes(password)), "235");
+                }
+
+                await SendSmtpCommandAsync(activeStream, $"MAIL FROM:<{fromEmail}>", "250");
+                await SendSmtpCommandAsync(activeStream, $"RCPT TO:<{toEmail}>", "250");
+                await SendSmtpCommandAsync(activeStream, "DATA", "354");
+                await SendSmtpCommandAsync(activeStream, rawMimeWithDot, "250");
+                await WriteLineAsync(activeStream, "QUIT");
+            }
+            finally
+            {
+                if (sslStream != null)
+                    await sslStream.DisposeAsync();
             }
         }
 

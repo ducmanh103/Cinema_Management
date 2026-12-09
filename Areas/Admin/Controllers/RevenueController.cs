@@ -1,4 +1,5 @@
 using CinemaManagement.Data;
+using CinemaManagement.Models;
 using CinemaManagement.Models.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +26,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
 
             var yearPayments = await _context.Payments
                 .AsNoTracking()
-                .Where(p => p.Status == "Completed" && p.PaidAt >= yearStart && p.PaidAt < yearEnd)
+                .Where(p => p.Status == StatusConstants.Payment.Completed && p.PaidAt >= yearStart && p.PaidAt < yearEnd)
                 .Select(p => new { p.PaidAt, p.Amount })
                 .ToListAsync();
 
@@ -36,19 +37,21 @@ namespace CinemaManagement.Areas.Admin.Controllers
 
             ViewBag.TotalRevenue = await _context.Payments
                 .AsNoTracking()
-                .Where(p => p.Status == "Completed")
+                .Where(p => p.Status == StatusConstants.Payment.Completed)
                 .SumAsync(p => (decimal?)p.Amount) ?? 0m;
 
             ViewBag.YearRevenue = monthlyRevenue.Sum(m => m.Total);
 
             ViewBag.YearTickets = await _context.Tickets
                 .AsNoTracking()
-                .Where(t => t.Status == "Booked" && t.BookingTime >= yearStart && t.BookingTime < yearEnd)
+                .Where(t => t.Status == StatusConstants.Ticket.Booked && t.BookingTime >= yearStart && t.BookingTime < yearEnd)
                 .CountAsync();
 
-            ViewBag.TotalPaidTickets = await _context.Payments
+            ViewBag.TotalPaidTickets = await _context.Tickets
                 .AsNoTracking()
-                .Where(p => p.Status == "Completed")
+                .Where(t => t.Status == StatusConstants.Ticket.Booked
+                         && ((t.BookingOrder != null && t.BookingOrder.Payment != null && t.BookingOrder.Payment.Status == StatusConstants.Payment.Completed)
+                             || (t.Payment != null && t.Payment.Status == StatusConstants.Payment.Completed)))
                 .CountAsync();
 
             var chartData = Enumerable.Range(1, 12)
@@ -63,15 +66,25 @@ namespace CinemaManagement.Areas.Admin.Controllers
             ViewBag.ChartRevenue = chartData.Select(c => c.Total).ToArray();
             ViewBag.ChartTickets = chartData.Select(c => c.Count).ToArray();
 
-            var topMovies = await _context.Payments
+            // Tính top phim theo từng vé Booked thuộc giao dịch Completed (hỗ trợ cả đơn nhiều ghế mới lẫn vé đơn legacy)
+            var paidTickets = await _context.Tickets
                 .AsNoTracking()
-                .Where(p => p.Status == "Completed")
-                .GroupBy(p => new
+                .Where(t => t.Status == StatusConstants.Ticket.Booked
+                         && ((t.BookingOrder != null && t.BookingOrder.Payment != null && t.BookingOrder.Payment.Status == StatusConstants.Payment.Completed)
+                             || (t.Payment != null && t.Payment.Status == StatusConstants.Payment.Completed)))
+                .Select(t => new
                 {
-                    MovieId = p.Ticket.Showtime.Movie.MovieId,
-                    Title = p.Ticket.Showtime.Movie.Title,
-                    PosterUrl = p.Ticket.Showtime.Movie.PosterUrl
+                    t.Showtime.Movie.MovieId,
+                    t.Showtime.Movie.Title,
+                    t.Showtime.Movie.PosterUrl,
+                    Amount = t.UnitPrice > 0
+                        ? t.UnitPrice
+                        : (t.Payment != null ? t.Payment.Amount : t.Showtime.Price)
                 })
+                .ToListAsync();
+
+            var topMovies = paidTickets
+                .GroupBy(x => new { x.MovieId, x.Title, x.PosterUrl })
                 .Select(g => new MovieRevenueDto
                 {
                     MovieId = g.Key.MovieId,
@@ -82,13 +95,13 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 })
                 .OrderByDescending(x => x.TotalRevenue)
                 .Take(10)
-                .ToListAsync();
+                .ToList();
 
             ViewBag.TopMovies = topMovies;
 
             var byMethod = await _context.Payments
                 .AsNoTracking()
-                .Where(p => p.Status == "Completed")
+                .Where(p => p.Status == StatusConstants.Payment.Completed)
                 .GroupBy(p => p.Method)
                 .Select(g => new { Method = g.Key, Total = g.Sum(p => p.Amount), Count = g.Count() })
                 .ToListAsync();

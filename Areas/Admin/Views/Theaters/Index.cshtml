@@ -1,0 +1,392 @@
+@model List<CinemaManagement.Models.Theater>
+@{
+    ViewData["Title"] = "Quản Lý Cụm Rạp & Bảng Giá";
+    var theaters = Model ?? new List<CinemaManagement.Models.Theater>();
+    var rules = ViewBag.PricingRules as List<CinemaManagement.Models.PricingRule> ?? new List<CinemaManagement.Models.PricingRule>();
+}
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success rounded-4 py-2 px-3 small mb-4 d-flex align-items-center gap-2">
+        <i class="bi bi-check-circle-fill fs-5"></i>
+        <div>@TempData["Success"]</div>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger rounded-4 py-2 px-3 small mb-4 d-flex align-items-center gap-2">
+        <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+        <div>@TempData["Error"]</div>
+    </div>
+}
+
+<!-- Cụm rạp & Giá cơ sở -->
+<div class="adm-card mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h5 class="adm-card-title mb-1"><i class="bi bi-buildings text-warning me-2"></i>Hệ Thống Cụm Rạp &amp; Giá Cơ Sở</h5>
+            <p class="adm-card-sub mb-0">Cấu hình hạng cụm rạp (Flagship/Standard/Regional), giá nền từng rạp và quản lý phòng chiếu, sơ đồ ghế</p>
+        </div>
+        <button type="button" class="adm-btn-primary" id="btnNewTheater">
+            <i class="bi bi-plus-lg"></i> Thêm Cụm Rạp
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark-glass align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Mã</th>
+                    <th>Tên Cụm Rạp</th>
+                    <th>Thành Phố / Địa Chỉ</th>
+                    <th>Phân Hạng</th>
+                    <th>Giá Cơ Sở</th>
+                    <th>Phòng &amp; Ghế</th>
+                    <th>Trạng Thái</th>
+                    <th class="text-end">Thao Tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in theaters)
+                {
+                    var roomCount = t.Rooms?.Count ?? 0;
+                    var imaxCount = t.Rooms?.Count(r => r.RoomType == "IMAX") ?? 0;
+                    var activeSeatCount = t.Rooms?.Sum(r => r.Seats?.Count(s => s.Status == "Active") ?? r.SeatCount) ?? 0;
+                    var tierBadge = t.Tier == "Flagship" ? "bg-danger text-white" : (t.Tier == "Regional" ? "bg-info bg-opacity-25 text-info" : "bg-warning bg-opacity-25 text-warning");
+
+                    <tr>
+                        <td class="font-monospace text-info fw-bold">#@t.TheaterId</td>
+                        <td>
+                            <div class="fw-bold text-white">@t.TheaterName</div>
+                            @if (imaxCount > 0)
+                            {
+                                <span class="badge bg-danger bg-opacity-25 text-danger mt-1" style="font-size:0.7rem;">
+                                    <i class="bi bi-badge-4k me-1"></i>@imaxCount phòng IMAX
+                                </span>
+                            }
+                        </td>
+                        <td>
+                            <div class="text-white small fw-semibold">@(t.City ?? "Việt Nam")</div>
+                            <div class="text-white-50 small">@t.Address</div>
+                        </td>
+                        <td><span class="badge @tierBadge rounded-pill px-3">@t.Tier</span></td>
+                        <td class="fw-bold text-warning">@t.BasePrice.ToString("N0") ₫</td>
+                        <td>
+                            <div class="text-white small"><strong>@roomCount</strong> phòng</div>
+                            <div class="text-info small"><strong>@activeSeatCount</strong> ghế hoạt động</div>
+                        </td>
+                        <td>
+                            @if (t.IsActive)
+                            {
+                                <span class="badge bg-success bg-opacity-25 text-success">Đang mở</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary bg-opacity-25 text-white-50">Tạm ngưng</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <a asp-action="Rooms" asp-route-id="@t.TheaterId" class="btn btn-sm btn-outline-info rounded-3" title="Quản lý phòng & sơ đồ ghế">
+                                    <i class="bi bi-grid-3x3-gap me-1"></i>Phòng &amp; Ghế
+                                </a>
+                                <button type="button" class="btn btn-sm btn-outline-warning rounded-3 js-edit-theater"
+                                        data-id="@t.TheaterId"
+                                        data-name="@t.TheaterName"
+                                        data-address="@t.Address"
+                                        data-city="@t.City"
+                                        data-tier="@t.Tier"
+                                        data-baseprice="@t.BasePrice"
+                                        data-active="@t.IsActive.ToString().ToLower()"
+                                        title="Sửa cụm rạp">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Bảng Quy Tắc Phụ Thu Giá Vé -->
+<div class="adm-card">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h5 class="adm-card-title mb-1"><i class="bi bi-sliders text-info me-2"></i>Quy Tắc Phụ Thu &amp; Định Giá Động</h5>
+            <p class="adm-card-sub mb-0">Công thức tự động: Giá nền cụm rạp + Phụ thu phòng (IMAX/Dolby/3D) + Khung giờ + Cuối tuần + Hạng ghế (VIP/Couple)</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3 fw-semibold" id="btnNewRule">
+            <i class="bi bi-plus-circle me-1"></i> Thêm Quy Tắc Giá
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark-glass align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Tên Quy Tắc</th>
+                    <th>Phạm Vi Rạp</th>
+                    <th>Loại Phòng</th>
+                    <th>Hạng Ghế</th>
+                    <th>Ngày / Giờ</th>
+                    <th>Điều Chỉnh</th>
+                    <th>Trạng Thái</th>
+                    <th class="text-end">Thao Tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rules)
+                {
+                    <tr>
+                        <td class="fw-semibold text-white">@r.Name</td>
+                        <td class="small text-white-50">@(r.Theater?.TheaterName ?? "Toàn hệ thống")</td>
+                        <td class="small text-info">@(r.RoomType ?? "Mọi phòng")</td>
+                        <td class="small text-warning">@(r.SeatType ?? "Mức suất chiếu")</td>
+                        <td class="small text-white-50">@r.DayType / @r.TimeSlot</td>
+                        <td class="fw-bold @(r.AdjustmentAmount >= 0 ? "text-warning" : "text-success")">
+                            @(r.AdjustmentAmount >= 0 ? "+" : "")@r.AdjustmentAmount.ToString("N0") ₫
+                        </td>
+                        <td>
+                            <span class="badge @(r.IsActive ? "bg-success bg-opacity-25 text-success" : "bg-secondary bg-opacity-25 text-white-50")">
+                                @(r.IsActive ? "Áp dụng" : "Tắt")
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-warning rounded-3 js-edit-rule"
+                                        data-id="@r.RuleId"
+                                        data-name="@r.Name"
+                                        data-theater="@(r.TheaterId?.ToString() ?? "")"
+                                        data-roomtype="@(r.RoomType ?? "")"
+                                        data-seattype="@(r.SeatType ?? "")"
+                                        data-daytype="@r.DayType"
+                                        data-timeslot="@r.TimeSlot"
+                                        data-adj="@r.AdjustmentAmount"
+                                        data-priority="@r.Priority"
+                                        data-active="@r.IsActive.ToString().ToLower()">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                                <form asp-action="DeletePricingRule" asp-route-id="@r.RuleId" method="post" class="m-0" onsubmit="return confirm('Xóa quy tắc giá này?');">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-3"><i class="bi bi-trash3"></i></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal Theater -->
+<div class="modal fade" id="theaterModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form asp-action="SaveTheater" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="theaterId" id="thId" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="thModalTitle">Thông Tin Cụm Rạp</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Tên Cụm Rạp</label>
+                        <input type="text" name="theaterName" id="thName" class="form-control" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Thành Phố</label>
+                            <input type="text" name="city" id="thCity" class="form-control" placeholder="TP.HCM, Hà Nội..." />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Hạng Cụm Rạp</label>
+                            <select name="tier" id="thTier" class="form-select">
+                                <option value="Flagship">Flagship (Trung tâm)</option>
+                                <option value="Standard">Standard (Tiêu chuẩn)</option>
+                                <option value="Regional">Regional (Tỉnh)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Địa Chỉ</label>
+                        <input type="text" name="address" id="thAddress" class="form-control" />
+                    </div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-7">
+                            <label class="form-label">Giá Vé Cơ Sở (VNĐ)</label>
+                            <input type="number" name="basePrice" id="thBasePrice" min="30000" step="5000" class="form-control" required />
+                        </div>
+                        <div class="col-5">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" name="isActive" id="thActive" value="true" checked />
+                                <label class="form-check-label" for="thActive">Đang hoạt động</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="adm-btn-primary">Lưu Cụm Rạp</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Pricing Rule -->
+<div class="modal fade" id="ruleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form asp-action="SavePricingRule" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ruleId" id="rlId" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Quy Tắc Phụ Thu / Giảm Giá</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Tên Quy Tắc</label>
+                        <input type="text" name="name" id="rlName" class="form-control" required />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Cụm Rạp (Để trống = Tất cả)</label>
+                            <select name="theaterId" id="rlTheater" class="form-select">
+                                <option value="">-- Toàn hệ thống --</option>
+                                @foreach (var t in theaters)
+                                {
+                                    <option value="@t.TheaterId">@t.TheaterName</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Loại Phòng</label>
+                            <select name="roomType" id="rlRoomType" class="form-select">
+                                <option value="">-- Mọi loại phòng --</option>
+                                <option value="Standard2D">2D Tiêu Chuẩn</option>
+                                <option value="3D">3D Digital</option>
+                                <option value="DolbyAtmos">Dolby Atmos</option>
+                                <option value="IMAX">IMAX Laser</option>
+                                <option value="4DX">4DX Motion</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label">Hạng Ghế</label>
+                            <select name="seatType" id="rlSeatType" class="form-select">
+                                <option value="">(Mức suất chiếu)</option>
+                                <option value="Standard">Standard</option>
+                                <option value="VIP">VIP</option>
+                                <option value="Couple">Couple</option>
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Loại Ngày</label>
+                            <select name="dayType" id="rlDayType" class="form-select">
+                                <option value="All">All</option>
+                                <option value="Weekday">Weekday</option>
+                                <option value="Weekend">Weekend</option>
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Khung Giờ</label>
+                            <select name="timeSlot" id="rlTimeSlot" class="form-select">
+                                <option value="All">All</option>
+                                <option value="Morning">Morning (&lt;12h)</option>
+                                <option value="Afternoon">Afternoon (12-17h)</option>
+                                <option value="Evening">Evening (&gt;=17h)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-5">
+                            <label class="form-label">Số Tiền (+/- VNĐ)</label>
+                            <input type="number" name="adjustmentAmount" id="rlAdj" step="5000" class="form-control" required />
+                        </div>
+                        <div class="col-3">
+                            <label class="form-label">Độ Ưu Tiên</label>
+                            <input type="number" name="priority" id="rlPriority" value="20" class="form-control" />
+                        </div>
+                        <div class="col-4">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" name="isActive" id="rlActive" value="true" checked />
+                                <label class="form-check-label" for="rlActive">Áp dụng</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="adm-btn-primary">Lưu Quy Tắc</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            var thModal = new bootstrap.Modal(document.getElementById('theaterModal'));
+            var rlModal = new bootstrap.Modal(document.getElementById('ruleModal'));
+
+            $('#btnNewTheater').on('click', function () {
+                $('#thId').val('');
+                $('#thName').val('');
+                $('#thCity').val('');
+                $('#thAddress').val('');
+                $('#thTier').val('Standard');
+                $('#thBasePrice').val(85000);
+                $('#thActive').prop('checked', true);
+                thModal.show();
+            });
+
+            $('.js-edit-theater').on('click', function () {
+                var b = $(this);
+                $('#thId').val(b.data('id'));
+                $('#thName').val(b.data('name'));
+                $('#thCity').val(b.data('city'));
+                $('#thAddress').val(b.data('address'));
+                $('#thTier').val(b.data('tier'));
+                $('#thBasePrice').val(b.data('baseprice'));
+                $('#thActive').prop('checked', b.data('active') === true || b.data('active') === 'true');
+                thModal.show();
+            });
+
+            $('#btnNewRule').on('click', function () {
+                $('#rlId').val('');
+                $('#rlName').val('');
+                $('#rlTheater').val('');
+                $('#rlRoomType').val('');
+                $('#rlSeatType').val('');
+                $('#rlDayType').val('All');
+                $('#rlTimeSlot').val('All');
+                $('#rlAdj').val(10000);
+                $('#rlPriority').val(20);
+                $('#rlActive').prop('checked', true);
+                rlModal.show();
+            });
+
+            $('.js-edit-rule').on('click', function () {
+                var b = $(this);
+                $('#rlId').val(b.data('id'));
+                $('#rlName').val(b.data('name'));
+                $('#rlTheater').val(b.data('theater'));
+                $('#rlRoomType').val(b.data('roomtype'));
+                $('#rlSeatType').val(b.data('seattype'));
+                $('#rlDayType').val(b.data('daytype'));
+                $('#rlTimeSlot').val(b.data('timeslot'));
+                $('#rlAdj').val(b.data('adj'));
+                $('#rlPriority').val(b.data('priority'));
+                $('#rlActive').prop('checked', b.data('active') === true || b.data('active') === 'true');
+                rlModal.show();
+            });
+        });
+    </script>
+}

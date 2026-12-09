@@ -25,3 +25,4 @@ Dockerfile
 .DS_Store
 **/_ReSharper*/
 **/*.DotSettings.user
+Tests/

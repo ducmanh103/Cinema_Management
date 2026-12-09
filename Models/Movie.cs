@@ -25,6 +25,9 @@ namespace CinemaManagement.Models
         [StringLength(500)]
         public string? TrailerUrl { get; set; }
 
+        [StringLength(10)]
+        public string AgeRating { get; set; } = StatusConstants.AgeRating.P; // P, K, T13, T16, T18
+
         public string Status { get; set; } = "Now Showing"; // Now Showing, Coming Soon, Ended
 
         public virtual ICollection<MovieGenre> MovieGenres { get; set; } = new List<MovieGenre>();

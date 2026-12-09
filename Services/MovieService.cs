@@ -38,6 +38,7 @@ namespace CinemaManagement.Services
                     PosterUrl = m.PosterUrl,
                     BannerUrl = m.BannerUrl,
                     TrailerUrl = m.TrailerUrl,
+                    AgeRating = m.AgeRating,
                     Status = m.Status,
                     Genres = m.MovieGenres.Select(mg => mg.Genre != null ? mg.Genre.GenreName : "").ToList(),
                     HasShowtimes = m.Showtimes.Any(s => s.StartTime >= now),
@@ -76,6 +77,7 @@ namespace CinemaManagement.Services
                     PosterUrl = m.PosterUrl,
                     BannerUrl = m.BannerUrl,
                     TrailerUrl = m.TrailerUrl,
+                    AgeRating = m.AgeRating,
                     Status = m.Status,
                     Genres = m.MovieGenres.Select(mg => mg.Genre != null ? mg.Genre.GenreName : "").ToList()
                 })
@@ -93,6 +95,7 @@ namespace CinemaManagement.Services
                 PosterUrl = dto.PosterUrl,
                 BannerUrl = dto.BannerUrl,
                 TrailerUrl = dto.TrailerUrl,
+                AgeRating = string.IsNullOrWhiteSpace(dto.AgeRating) ? StatusConstants.AgeRating.P : dto.AgeRating,
                 Status = dto.Status
             };
 
@@ -121,6 +124,7 @@ namespace CinemaManagement.Services
             movie.PosterUrl = dto.PosterUrl;
             movie.BannerUrl = dto.BannerUrl;
             movie.TrailerUrl = dto.TrailerUrl;
+            movie.AgeRating = string.IsNullOrWhiteSpace(dto.AgeRating) ? movie.AgeRating : dto.AgeRating;
             movie.Status = dto.Status;
 
             await _context.MovieGenres.Where(mg => mg.MovieId == id).ExecuteDeleteAsync();

@@ -158,7 +158,159 @@ namespace CinemaManagement.Data
                     @"CREATE INDEX IF NOT EXISTS ""IX_PasswordResetToken_User_Hash"" ON ""PasswordResetTokens""(""UserId"", ""TokenHash"");",
                     @"CREATE UNIQUE INDEX IF NOT EXISTS ""UX_User_GoogleSubjectId"" ON ""Users""(""GoogleSubjectId"") WHERE ""GoogleSubjectId"" IS NOT NULL;",
                     @"CREATE UNIQUE INDEX IF NOT EXISTS ""UX_Users_Username_Lower"" ON ""Users""(LOWER(""Username""));",
-                    @"CREATE INDEX IF NOT EXISTS ""IX_Payments_Status_Pending"" ON ""Payments""(""Status"") WHERE ""Status"" = 'Pending';"
+                    @"CREATE INDEX IF NOT EXISTS ""IX_Payments_Status_Pending"" ON ""Payments""(""Status"") WHERE ""Status"" = 'Pending';",
+
+                    // ========== V2 SCHEMA UPGRADE: AgeRating, Theater Tier/Pricing, RoomType/IMAX, Seat Grid, PricingRules, BookingOrders ==========
+                    @"ALTER TABLE ""Movies"" ADD COLUMN IF NOT EXISTS ""AgeRating"" VARCHAR(10) NOT NULL DEFAULT 'P';",
+
+                    @"ALTER TABLE ""Theaters"" ADD COLUMN IF NOT EXISTS ""City"" VARCHAR(100) NULL;",
+                    @"ALTER TABLE ""Theaters"" ADD COLUMN IF NOT EXISTS ""Tier"" VARCHAR(30) NOT NULL DEFAULT 'Standard';",
+                    @"ALTER TABLE ""Theaters"" ADD COLUMN IF NOT EXISTS ""BasePrice"" DECIMAL(18,2) NOT NULL DEFAULT 85000;",
+                    @"ALTER TABLE ""Theaters"" ADD COLUMN IF NOT EXISTS ""IsActive"" BOOLEAN NOT NULL DEFAULT TRUE;",
+
+                    @"ALTER TABLE ""Rooms"" ADD COLUMN IF NOT EXISTS ""RoomType"" VARCHAR(30) NOT NULL DEFAULT 'Standard2D';",
+                    @"ALTER TABLE ""Rooms"" ADD COLUMN IF NOT EXISTS ""PriceSurcharge"" DECIMAL(18,2) NOT NULL DEFAULT 0;",
+                    @"ALTER TABLE ""Rooms"" ADD COLUMN IF NOT EXISTS ""RowCount"" INT NOT NULL DEFAULT 5;",
+                    @"ALTER TABLE ""Rooms"" ADD COLUMN IF NOT EXISTS ""ColCount"" INT NOT NULL DEFAULT 10;",
+                    @"ALTER TABLE ""Rooms"" ADD COLUMN IF NOT EXISTS ""IsActive"" BOOLEAN NOT NULL DEFAULT TRUE;",
+
+                    @"ALTER TABLE ""Seats"" ADD COLUMN IF NOT EXISTS ""RowLabel"" VARCHAR(5) NOT NULL DEFAULT '';",
+                    @"ALTER TABLE ""Seats"" ADD COLUMN IF NOT EXISTS ""RowIndex"" INT NOT NULL DEFAULT 0;",
+                    @"ALTER TABLE ""Seats"" ADD COLUMN IF NOT EXISTS ""ColIndex"" INT NOT NULL DEFAULT 0;",
+                    @"ALTER TABLE ""Seats"" ADD COLUMN IF NOT EXISTS ""CoupleGroupId"" VARCHAR(20) NULL;",
+                    @"ALTER TABLE ""Seats"" ADD COLUMN IF NOT EXISTS ""Status"" VARCHAR(20) NOT NULL DEFAULT 'Active';",
+
+                    @"UPDATE ""Seats""
+                      SET ""RowLabel"" = LEFT(""SeatNumber"", 1),
+                          ""RowIndex"" = ASCII(UPPER(LEFT(""SeatNumber"", 1))) - ASCII('A') + 1,
+                          ""ColIndex"" = COALESCE(NULLIF(regexp_replace(""SeatNumber"", '[^0-9]', '', 'g'), '')::INT, 1)
+                      WHERE ""RowIndex"" = 0 OR ""ColIndex"" = 0 OR ""RowLabel"" = '';",
+
+                    @"UPDATE ""Rooms"" r
+                      SET ""RowCount"" = COALESCE((SELECT MAX(""RowIndex"") FROM ""Seats"" s WHERE s.""RoomId"" = r.""RoomId""), 5),
+                          ""ColCount"" = COALESCE((SELECT MAX(""ColIndex"") FROM ""Seats"" s WHERE s.""RoomId"" = r.""RoomId""), 10);",
+
+                    @"CREATE UNIQUE INDEX IF NOT EXISTS ""UQ_Seats_Room_SeatNumber"" ON ""Seats""(""RoomId"", ""SeatNumber"");",
+                    @"CREATE UNIQUE INDEX IF NOT EXISTS ""UQ_Seats_Room_Coords"" ON ""Seats""(""RoomId"", ""RowIndex"", ""ColIndex"");",
+
+                    @"CREATE TABLE IF NOT EXISTS ""PricingRules"" (
+                        ""RuleId"" SERIAL PRIMARY KEY,
+                        ""Name"" VARCHAR(150) NOT NULL,
+                        ""TheaterId"" INT NULL REFERENCES ""Theaters""(""TheaterId"") ON DELETE CASCADE,
+                        ""RoomType"" VARCHAR(30) NULL,
+                        ""SeatType"" VARCHAR(20) NULL,
+                        ""DayType"" VARCHAR(20) NOT NULL DEFAULT 'All',
+                        ""TimeSlot"" VARCHAR(20) NOT NULL DEFAULT 'All',
+                        ""AdjustmentAmount"" DECIMAL(18,2) NOT NULL DEFAULT 0,
+                        ""Priority"" INT NOT NULL DEFAULT 0,
+                        ""IsActive"" BOOLEAN NOT NULL DEFAULT TRUE
+                    );",
+
+                    @"CREATE TABLE IF NOT EXISTS ""BookingOrders"" (
+                        ""BookingOrderId"" SERIAL PRIMARY KEY,
+                        ""BookingCode"" VARCHAR(32) NOT NULL,
+                        ""QrSignature"" VARCHAR(64) NOT NULL,
+                        ""UserId"" INT NOT NULL REFERENCES ""Users""(""UserId"") ON DELETE RESTRICT,
+                        ""SoldByStaffId"" INT NULL REFERENCES ""Users""(""UserId"") ON DELETE SET NULL,
+                        ""BookingChannel"" VARCHAR(20) NOT NULL DEFAULT 'Online',
+                        ""ShowtimeId"" INT NOT NULL REFERENCES ""Showtimes""(""ShowtimeId"") ON DELETE RESTRICT,
+                        ""CustomerName"" VARCHAR(500) NULL,
+                        ""CustomerEmail"" VARCHAR(500) NULL,
+                        ""CustomerPhone"" VARCHAR(30) NULL,
+                        ""TotalAmount"" DECIMAL(18,2) NOT NULL DEFAULT 0,
+                        ""Status"" VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                        ""HeldUntil"" TIMESTAMPTZ NULL,
+                        ""CreatedAt"" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        ""ConfirmedAt"" TIMESTAMPTZ NULL,
+                        ""TicketEmailSentAt"" TIMESTAMPTZ NULL
+                    );",
+
+                    @"CREATE UNIQUE INDEX IF NOT EXISTS ""UQ_BookingOrders_Code"" ON ""BookingOrders""(""BookingCode"");",
+                    @"CREATE UNIQUE INDEX IF NOT EXISTS ""UQ_BookingOrders_User_Pending"" ON ""BookingOrders""(""UserId"") WHERE ""Status"" = 'Pending' AND ""BookingChannel"" = 'Online';",
+                    @"CREATE INDEX IF NOT EXISTS ""IX_BookingOrders_Status_HeldUntil"" ON ""BookingOrders""(""Status"", ""HeldUntil"");",
+
+                    @"ALTER TABLE ""Tickets"" ADD COLUMN IF NOT EXISTS ""BookingOrderId"" INT NULL REFERENCES ""BookingOrders""(""BookingOrderId"") ON DELETE RESTRICT;",
+                    @"ALTER TABLE ""Tickets"" ADD COLUMN IF NOT EXISTS ""UnitPrice"" DECIMAL(18,2) NOT NULL DEFAULT 0;",
+                    @"ALTER TABLE ""Tickets"" ADD COLUMN IF NOT EXISTS ""CheckedInAt"" TIMESTAMPTZ NULL;",
+                    @"ALTER TABLE ""Tickets"" ADD COLUMN IF NOT EXISTS ""CheckedInByUserId"" INT NULL REFERENCES ""Users""(""UserId"") ON DELETE SET NULL;",
+
+                    @"ALTER TABLE ""Payments"" ADD COLUMN IF NOT EXISTS ""BookingOrderId"" INT NULL REFERENCES ""BookingOrders""(""BookingOrderId"") ON DELETE CASCADE;",
+                    @"ALTER TABLE ""Payments"" ALTER COLUMN ""TicketId"" DROP NOT NULL;",
+                    @"CREATE UNIQUE INDEX IF NOT EXISTS ""UQ_Payments_BookingOrderId"" ON ""Payments""(""BookingOrderId"") WHERE ""BookingOrderId"" IS NOT NULL;",
+
+                    // Backfill AgeRating trên các phim cũ chưa gán hạng tuổi
+                    @"UPDATE ""Movies"" SET ""AgeRating"" = 'T18' WHERE ""AgeRating"" = 'P' AND (""Title"" ILIKE '%Dune%' OR ""Title"" ILIKE 'Mai%' OR ""Title"" ILIKE '%Quật Mộ%' OR ""Title"" ILIKE '%John Wick%');",
+                    @"UPDATE ""Movies"" SET ""AgeRating"" = 'T16' WHERE ""AgeRating"" = 'P' AND (""Title"" ILIKE '%Deadpool%' OR ""Title"" ILIKE '%Giác Đấu%' OR ""Title"" ILIKE '%Săn Ma%');",
+                    @"UPDATE ""Movies"" SET ""AgeRating"" = 'T13' WHERE ""AgeRating"" = 'P' AND (""Title"" ILIKE '%Fast%' OR ""Title"" ILIKE '%Câm Lặng%' OR ""Title"" ILIKE '%Godzilla%' OR ""Title"" ILIKE '%Avatar%' OR ""Title"" ILIKE '%Wakanda%' OR ""Title"" ILIKE '%Nhện%');",
+
+                    // Backfill cụm rạp theo hạng giá (chỉ cập nhật khi đang ở giá mặc định)
+                    @"UPDATE ""Theaters"" SET ""City"" = 'TP.HCM', ""Tier"" = 'Flagship', ""BasePrice"" = 95000 WHERE ""Name"" ILIKE '%Nguyễn Huệ%' AND ""Tier"" = 'Standard' AND ""BasePrice"" = 85000;",
+                    @"UPDATE ""Theaters"" SET ""City"" = 'Hà Nội', ""Tier"" = 'Flagship', ""BasePrice"" = 90000 WHERE ""Name"" ILIKE '%Hà Đông%' AND ""Tier"" = 'Standard' AND ""BasePrice"" = 85000;",
+                    @"UPDATE ""Theaters"" SET ""City"" = 'Đà Nẵng', ""Tier"" = 'Standard', ""BasePrice"" = 80000 WHERE ""Name"" ILIKE '%Đà Nẵng%' AND ""Tier"" = 'Standard' AND ""BasePrice"" = 85000;",
+                    @"UPDATE ""Theaters"" SET ""City"" = 'Cần Thơ', ""Tier"" = 'Regional', ""BasePrice"" = 75000 WHERE ""Name"" ILIKE '%Cần Thơ%' AND ""Tier"" = 'Standard' AND ""BasePrice"" = 85000;",
+                    @"UPDATE ""Theaters"" SET ""City"" = 'Huế', ""Tier"" = 'Regional', ""BasePrice"" = 70000 WHERE ""Name"" ILIKE '%Huế%' AND ""Tier"" = 'Standard' AND ""BasePrice"" = 85000;",
+
+                    // Backfill phòng IMAX / Dolby Atmos / 3D ở các cụm rạp nếu tất cả phòng đang là Standard2D
+                    @"DO $$ BEGIN
+                        IF NOT EXISTS (SELECT 1 FROM ""Rooms"" WHERE ""RoomType"" <> 'Standard2D') THEN
+                            UPDATE ""Rooms"" SET ""RoomType"" = 'IMAX', ""PriceSurcharge"" = 65000
+                            WHERE ""RoomId"" IN (
+                                SELECT r.""RoomId"" FROM ""Rooms"" r
+                                JOIN ""Theaters"" t ON t.""TheaterId"" = r.""TheaterId""
+                                WHERE r.""RoomName"" = 'Phòng 1' AND (t.""Name"" ILIKE '%Nguyễn Huệ%' OR t.""Name"" ILIKE '%Hà Đông%')
+                            );
+                            UPDATE ""Rooms"" SET ""RoomType"" = 'IMAX', ""PriceSurcharge"" = 60000
+                            WHERE ""RoomId"" IN (
+                                SELECT r.""RoomId"" FROM ""Rooms"" r
+                                JOIN ""Theaters"" t ON t.""TheaterId"" = r.""TheaterId""
+                                WHERE r.""RoomName"" = 'Phòng 1' AND t.""Name"" ILIKE '%Đà Nẵng%'
+                            );
+                            UPDATE ""Rooms"" SET ""RoomType"" = 'DolbyAtmos', ""PriceSurcharge"" = 25000
+                            WHERE ""RoomId"" IN (
+                                SELECT r.""RoomId"" FROM ""Rooms"" r
+                                JOIN ""Theaters"" t ON t.""TheaterId"" = r.""TheaterId""
+                                WHERE (r.""RoomName"" = 'Phòng 2' AND (t.""Name"" ILIKE '%Nguyễn Huệ%' OR t.""Name"" ILIKE '%Đà Nẵng%'))
+                                   OR (r.""RoomName"" = 'Phòng 1' AND t.""Name"" ILIKE '%Huế%')
+                            );
+                            UPDATE ""Rooms"" SET ""RoomType"" = '3D', ""PriceSurcharge"" = 20000
+                            WHERE ""RoomId"" IN (
+                                SELECT r.""RoomId"" FROM ""Rooms"" r
+                                JOIN ""Theaters"" t ON t.""TheaterId"" = r.""TheaterId""
+                                WHERE (r.""RoomName"" = 'Phòng 2' AND t.""Name"" ILIKE '%Hà Đông%')
+                                   OR (r.""RoomName"" = 'Phòng 1' AND t.""Name"" ILIKE '%Cần Thơ%')
+                            );
+                        END IF;
+                    END $$;",
+
+                    // Seed PricingRules mặc định nếu bảng trống
+                    @"DO $$ BEGIN
+                        IF NOT EXISTS (SELECT 1 FROM ""PricingRules"") THEN
+                            INSERT INTO ""PricingRules"" (""Name"", ""TheaterId"", ""RoomType"", ""SeatType"", ""DayType"", ""TimeSlot"", ""AdjustmentAmount"", ""Priority"", ""IsActive"") VALUES
+                            ('Suất sáng trước 12h (-10k)', NULL, NULL, NULL, 'All', 'Morning', -10000, 10, TRUE),
+                            ('Suất tối từ 17h (+10k)', NULL, NULL, NULL, 'All', 'Evening', 10000, 10, TRUE),
+                            ('Phụ thu Cuối tuần T7-CN (+15k)', NULL, NULL, NULL, 'Weekend', 'All', 15000, 20, TRUE),
+                            ('Phụ thu Ghế VIP (+15k)', NULL, NULL, 'VIP', 'All', 'All', 15000, 30, TRUE),
+                            ('Phụ thu thêm VIP phòng IMAX (+5k)', NULL, 'IMAX', 'VIP', 'All', 'All', 5000, 40, TRUE),
+                            ('Phụ thu Ghế Đôi Couple (+25k/ghế)', NULL, NULL, 'Couple', 'All', 'All', 25000, 30, TRUE);
+                        END IF;
+                    END $$;",
+
+                    // Đồng bộ giá các suất chiếu tương lai của phòng IMAX/Dolby/3D nếu vẫn còn ở mức giá đồng nhất cũ (<= 110k)
+                    @"UPDATE ""Showtimes"" s
+                      SET ""Price"" = GREATEST(45000,
+                          t.""BasePrice"" + r.""PriceSurcharge""
+                          + CASE WHEN EXTRACT(DOW FROM (s.""StartTime"" AT TIME ZONE 'Asia/Ho_Chi_Minh')) IN (0, 6) THEN 15000 ELSE 0 END
+                          + CASE WHEN EXTRACT(HOUR FROM (s.""StartTime"" AT TIME ZONE 'Asia/Ho_Chi_Minh')) < 12 THEN -10000
+                                 WHEN EXTRACT(HOUR FROM (s.""StartTime"" AT TIME ZONE 'Asia/Ho_Chi_Minh')) >= 17 THEN 10000
+                                 ELSE 0 END)
+                      FROM ""Rooms"" r
+                      JOIN ""Theaters"" t ON t.""TheaterId"" = r.""TheaterId""
+                      WHERE s.""RoomId"" = r.""RoomId""
+                        AND s.""StartTime"" >= NOW()
+                        AND (
+                            (r.""RoomType"" = 'IMAX' AND s.""Price"" <= 115000)
+                            OR (r.""RoomType"" IN ('DolbyAtmos', '3D', '4DX') AND s.""Price"" < (t.""BasePrice"" + r.""PriceSurcharge"" - 15000))
+                        );"
                 };
 
                 foreach (var sql in statements)

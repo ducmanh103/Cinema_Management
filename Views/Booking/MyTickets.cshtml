@@ -1,15 +1,16 @@
-@model List<TicketDto>
+@model List<BookingOrderDto>
 @using CinemaManagement.Helpers
+@using CinemaManagement.Models
 @{
     ViewData["Title"] = "Ví Vé Điện Tử Của Tôi";
     ViewBag.FullWidth = true;
 
-    var tickets = Model ?? new List<TicketDto>();
+    var orders = Model ?? new List<BookingOrderDto>();
     var now = VietnamTime.Now;
-    var activeCount = tickets.Count(t => t.Status == "Booked" && t.StartTime > now);
-    var completedCount = tickets.Count(t => t.Status == "Booked" && t.StartTime <= now);
-    var cancelledCount = tickets.Count(t => t.Status == "Cancelled");
-    var totalSpent = tickets.Where(t => t.Status == "Booked").Sum(t => t.Price);
+    var activeCount = orders.Count(o => o.Status == StatusConstants.Order.Completed && o.StartTime > now);
+    var completedCount = orders.Count(o => o.Status == StatusConstants.Order.Completed && o.StartTime <= now);
+    var cancelledCount = orders.Count(o => o.Status == StatusConstants.Order.Cancelled || o.Status == StatusConstants.Order.Expired);
+    var totalSpent = orders.Where(o => o.Status == StatusConstants.Order.Completed).Sum(o => o.TotalAmount);
 }
 
 <style>
@@ -21,71 +22,25 @@
             #050711;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .wt-container {
-        max-width: 1320px;
-        margin: 0 auto;
-        padding: 0 24px;
-    }
-    .wt-kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 16px;
-        margin-top: 28px;
-    }
-    .wt-kpi-card {
-        padding: 18px 20px;
-        border-radius: 20px;
-        background: rgba(15, 22, 41, 0.75);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    /* Perforated Boarding Pass Card */
-    .wt-pass-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 24px;
-        padding: 36px 0 72px;
-    }
+    .wt-container { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+    .wt-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
+    .wt-kpi-card { padding: 18px 20px; border-radius: 20px; background: rgba(15, 22, 41, 0.75); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .wt-pass-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 36px 0 72px; }
     .wt-pass-card {
-        display: grid;
-        grid-template-columns: 1fr 165px;
-        border-radius: 24px;
-        background: rgba(15, 22, 41, 0.82);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        overflow: hidden;
-        transition: transform 0.3s ease, border-color 0.3s ease;
+        display: grid; grid-template-columns: 1fr 185px; border-radius: 24px;
+        background: rgba(15, 22, 41, 0.82); border: 1px solid rgba(255, 255, 255, 0.1);
+        overflow: hidden; transition: transform 0.3s ease, border-color 0.3s ease;
     }
-    .wt-pass-card:hover {
-        transform: translateY(-5px);
-        border-color: rgba(255, 46, 85, 0.4);
-    }
-    .wt-pass-main {
-        padding: 22px 24px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-    }
+    .wt-pass-card:hover { transform: translateY(-4px); border-color: rgba(255, 46, 85, 0.4); }
+    .wt-pass-main { padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; }
     .wt-pass-stub {
-        position: relative;
-        padding: 20px 16px;
-        background: rgba(255, 255, 255, 0.03);
+        position: relative; padding: 20px 16px; background: rgba(255, 255, 255, 0.03);
         border-left: 2px dashed rgba(255, 255, 255, 0.14);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
     }
-    .wt-qr-box {
-        width: 86px;
-        height: 86px;
-        border-radius: 14px;
-        background: #fff;
-        color: #050711;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 2.8rem;
-        margin-bottom: 10px;
+    .wt-qr-img {
+        width: 118px; height: 118px; border-radius: 12px; background: #fff;
+        padding: 6px; margin-bottom: 10px; object-fit: contain;
     }
     @@media (max-width: 991.98px) {
         .wt-kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -105,7 +60,7 @@
                 <h1 class="text-white fw-bolder mb-1" style="font-family:'Space Grotesk',sans-serif;font-size:clamp(1.9rem,3.2vw,2.7rem);">
                     Ví Vé Điện Tử Của Tôi
                 </h1>
-                <p class="text-white-50 mb-0">Đưa mã QR trên thẻ vé tại cổng soát vé tự động để vào thẳng phòng chiếu.</p>
+                <p class="text-white-50 mb-0">Mã QR vé thật được đồng bộ với Gmail của bạn — đưa mã QR tại cổng soát vé để vào phòng chiếu.</p>
             </div>
             <a asp-controller="Showtimes" asp-action="Index" class="btn rounded-pill px-4 py-2 fw-bold text-white"
                style="background:linear-gradient(135deg,#FF2E55,#FF6B35);">
@@ -115,7 +70,7 @@
 
         <div class="wt-kpi-grid">
             <div class="wt-kpi-card">
-                <div class="text-white-50 small">Vé Sắp Chiếu</div>
+                <div class="text-white-50 small">Đơn Sắp Chiếu</div>
                 <div class="text-success fw-bolder fs-3">@activeCount</div>
             </div>
             <div class="wt-kpi-card">
@@ -123,7 +78,7 @@
                 <div class="text-info fw-bolder fs-3">@completedCount</div>
             </div>
             <div class="wt-kpi-card">
-                <div class="text-white-50 small">Đã Hủy</div>
+                <div class="text-white-50 small">Đã Hủy / Hết Hạn</div>
                 <div class="text-secondary fw-bolder fs-3">@cancelledCount</div>
             </div>
             <div class="wt-kpi-card">
@@ -134,8 +89,17 @@
     </div>
 </section>
 
-<section class="wt-container">
-    @if (!tickets.Any())
+<section class="wt-container pt-4">
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success rounded-4 py-2 px-3 small mb-3">@TempData["Success"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger rounded-4 py-2 px-3 small mb-3">@TempData["Error"]</div>
+    }
+
+    @if (!orders.Any())
     {
         <div class="text-center py-5">
             <div class="p-5 rounded-4 mx-auto" style="max-width:520px;background:rgba(15,22,41,0.75);border:1px solid rgba(255,255,255,0.08);">
@@ -152,69 +116,114 @@
     else
     {
         <div class="wt-pass-grid">
-            @foreach (var ticket in tickets)
+            @foreach (var order in orders)
             {
-                bool isUpcoming = ticket.Status == "Booked" && ticket.StartTime > now;
-                bool isCancelled = ticket.Status == "Cancelled";
+                bool isCompleted = order.Status == StatusConstants.Order.Completed;
+                bool isPending = order.Status == StatusConstants.Order.Pending;
+                bool isNeedsRefund = order.Status == StatusConstants.Order.NeedsRefund;
+                bool isUpcoming = isCompleted && order.StartTime > now;
+                bool isCheckedIn = order.Seats.Any() && order.Seats.All(s => s.CheckedInAt.HasValue);
+                bool canCancel = (isPending || (isUpcoming && !isCheckedIn && order.StartTime > now.AddMinutes(60)));
+                string seatText = string.Join(", ", order.Seats.Select(s => s.SeatNumber));
+                string roomTypeLabel = StatusConstants.RoomType.GetDisplayName(order.RoomType);
+
+                string badgeBg = isCompleted ? (isUpcoming ? "rgba(16,185,129,0.18)" : "rgba(56,189,248,0.16)")
+                    : isPending ? "rgba(245,158,11,0.18)"
+                    : "rgba(239,68,68,0.16)";
+                string badgeColor = isCompleted ? (isUpcoming ? "#34D399" : "#38BDF8")
+                    : isPending ? "#FBBF24"
+                    : "#F87171";
+                string statusText = isCompleted
+                    ? (isCheckedIn ? "Đã Soát Cổng" : isUpcoming ? "Sắp Chiếu • Hợp Lệ" : "Đã Hoàn Thành")
+                    : isPending ? $"Đang Giữ Ghế ({order.RemainingSeconds / 60:D2}:{order.RemainingSeconds % 60:D2})"
+                    : isNeedsRefund ? "Chờ Hoàn Tiền"
+                    : order.Status == StatusConstants.Order.Expired ? "Hết Hạn Giữ"
+                    : "Đã Hủy";
 
                 <div class="wt-pass-card cinema-spotlight">
                     <div class="wt-pass-main">
                         <div>
                             <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                                <span class="badge rounded-pill px-3 py-1"
-                                      style="background:@(isCancelled ? "rgba(239,68,68,0.16)" : isUpcoming ? "rgba(16,185,129,0.18)" : "rgba(56,189,248,0.16)");color:@(isCancelled ? "#F87171" : isUpcoming ? "#34D399" : "#38BDF8");">
-                                    @(isCancelled ? "Đã Hủy" : isUpcoming ? "Sắp Chiếu • Hợp Lệ" : "Đã Hoàn Thành")
+                                <span class="badge rounded-pill px-3 py-1" style="background:@badgeBg;color:@badgeColor;">
+                                    @statusText
                                 </span>
-                                <span class="text-white-50 small font-monospace">#CH-@ticket.TicketId.ToString("D5")</span>
+                                <span class="text-white-50 small font-monospace">@order.BookingCode</span>
                             </div>
 
-                            <h4 class="text-white fw-bold mb-2" style="font-family:'Space Grotesk',sans-serif;">@ticket.MovieTitle</h4>
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <h4 class="text-white fw-bold mb-0" style="font-family:'Space Grotesk',sans-serif;">@order.MovieTitle</h4>
+                                <span class="badge bg-warning text-dark fw-bold">@order.AgeRating</span>
+                            </div>
 
                             <div class="row g-2 small text-white-50 mb-3">
                                 <div class="col-6">
-                                    <div><i class="bi bi-geo-alt text-danger me-1"></i>Phòng chiếu</div>
-                                    <strong class="text-white">@ticket.RoomName</strong>
+                                    <div><i class="bi bi-geo-alt text-danger me-1"></i>Cụm rạp &amp; Phòng</div>
+                                    <strong class="text-white">@order.TheaterName</strong>
+                                    <div class="text-info">@order.RoomName (@roomTypeLabel)</div>
                                 </div>
                                 <div class="col-6">
-                                    <div><i class="bi bi-door-open text-info me-1"></i>Số ghế</div>
-                                    <strong class="text-warning">Ghế @ticket.SeatNumber</strong>
+                                    <div><i class="bi bi-door-open text-info me-1"></i>Số ghế (@order.Seats.Count ghế)</div>
+                                    <strong class="text-warning">Ghế @seatText</strong>
                                 </div>
                                 <div class="col-6">
                                     <div><i class="bi bi-calendar-event text-warning me-1"></i>Suất chiếu</div>
-                                    <strong class="text-white">@ticket.StartTime.ToString("HH:mm - dd/MM/yyyy")</strong>
+                                    <strong class="text-white">@order.StartTime.ToString("HH:mm - dd/MM/yyyy")</strong>
                                 </div>
                                 <div class="col-6">
-                                    <div><i class="bi bi-credit-card text-success me-1"></i>Giá vé &amp; TT</div>
-                                    <strong class="text-white">@ticket.Price.ToString("N0") ₫ (@(ticket.PaymentStatus ?? "Paid"))</strong>
+                                    <div><i class="bi bi-credit-card text-success me-1"></i>Tổng tiền &amp; TT</div>
+                                    <strong class="text-white">@order.TotalAmount.ToString("N0") ₫ (@order.PaymentStatus)</strong>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="d-flex align-items-center justify-content-between pt-2 border-top border-secondary border-opacity-25">
-                            <span class="text-white-50" style="font-size:0.75rem;">
-                                Đặt lúc: @ticket.BookingTime.ToString("HH:mm dd/MM/yyyy")
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top border-secondary border-opacity-25">
+                            <span class="text-white-50" style="font-size:0.74rem;">
+                                Đặt lúc: @order.CreatedAt.ToString("HH:mm dd/MM/yyyy")
                             </span>
 
-                            @if (isUpcoming)
-                            {
-                                <form asp-action="Cancel" asp-route-id="@ticket.TicketId" method="post"
-                                      onsubmit="return confirm('Bạn có chắc chắn muốn hủy vé #@ticket.TicketId (Ghế @ticket.SeatNumber) không?');">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn btn-sm rounded-pill px-3 fw-bold text-danger"
-                                            style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);">
-                                        <i class="bi bi-x-circle me-1"></i> Hủy Vé
-                                    </button>
-                                </form>
-                            }
+                            <div class="d-flex flex-wrap gap-2">
+                                @if (isCompleted && order.BookingOrderId > 0)
+                                {
+                                    <form asp-action="ResendTicketEmail" method="post" class="m-0">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="orderId" value="@order.BookingOrderId" />
+                                        <button type="submit" class="btn btn-sm rounded-pill px-3 fw-semibold text-info"
+                                                style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.3);">
+                                            <i class="bi bi-envelope-paper me-1"></i> Gửi lại Gmail
+                                        </button>
+                                    </form>
+                                }
+
+                                @if (canCancel)
+                                {
+                                    <form asp-action="Cancel" asp-route-id="@order.BookingOrderId" method="post" class="m-0"
+                                          onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn vé @order.BookingCode (Ghế @seatText) không?');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm rounded-pill px-3 fw-bold text-danger"
+                                                style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);">
+                                            <i class="bi bi-x-circle me-1"></i> Hủy Đơn
+                                        </button>
+                                    </form>
+                                }
+                            </div>
                         </div>
                     </div>
 
                     <div class="wt-pass-stub">
-                        <div class="wt-qr-box">
-                            <i class="bi bi-qr-code-scan"></i>
-                        </div>
-                        <div class="text-white fw-bold small">GHẾ @ticket.SeatNumber</div>
-                        <div class="text-white-50" style="font-size:0.7rem;">Quét tại cổng IMAX</div>
+                        @if (isCompleted)
+                        {
+                            <img src="@Url.Action("QrCode", "Booking", new { code = order.BookingCode })"
+                                 alt="QR @order.BookingCode"
+                                 class="wt-qr-img" />
+                            <div class="text-white fw-bold small">GHẾ @seatText</div>
+                            <div class="text-white-50" style="font-size:0.7rem;">Quét tại cổng @roomTypeLabel</div>
+                        }
+                        else
+                        {
+                            <div class="text-white-50 small mb-1"><i class="bi bi-qr-code fs-2"></i></div>
+                            <div class="text-white fw-bold small">@order.BookingCode</div>
+                            <div class="text-white-50" style="font-size:0.7rem;">@statusText</div>
+                        }
                     </div>
                 </div>
             }

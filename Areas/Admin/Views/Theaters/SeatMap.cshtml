@@ -1,0 +1,376 @@
+@model CinemaManagement.Models.Room
+@{
+    ViewData["Title"] = $"Sơ Đồ Ghế — {Model.RoomName} ({Model.Theater?.TheaterName})";
+    var seats = Model.Seats?.ToList() ?? new List<CinemaManagement.Models.Seat>();
+    int rows = Math.Max(Model.RowCount, seats.Any() ? seats.Max(s => s.RowIndex) : 5);
+    int cols = Math.Max(Model.ColCount, seats.Any() ? seats.Max(s => s.ColIndex) : 10);
+    var historySet = ViewBag.SeatIdsWithHistory as HashSet<int> ?? new HashSet<int>();
+    var upcomingSet = ViewBag.SeatIdsWithUpcomingBookings as HashSet<int> ?? new HashSet<int>();
+    var seatByCoord = seats.ToDictionary(s => (s.RowIndex, s.ColIndex));
+}
+
+<style>
+    .sm-tool-btn {
+        border: 1px solid rgba(255,255,255,0.16);
+        background: rgba(255,255,255,0.04);
+        color: #cbd5e1;
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .sm-tool-btn.active {
+        border-color: #f59e0b;
+        background: rgba(245,158,11,0.16);
+        color: #fff;
+    }
+    .sm-grid-wrap { overflow-x: auto; padding: 12px 0; }
+    .sm-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; justify-content: center; }
+    .sm-row-lbl { width: 26px; text-align: center; font-weight: 800; color: #94a3b8; font-size: 0.82rem; }
+    .sm-cell {
+        width: 44px; height: 38px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18);
+        background: rgba(255,255,255,0.06); color: #f8fafc; font-size: 0.72rem; font-weight: 700;
+        display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+        cursor: pointer; user-select: none; transition: transform .12s ease;
+    }
+    .sm-cell:hover { transform: scale(1.06); }
+    .sm-cell[data-type="VIP"] { background: rgba(245,185,66,0.18); border-color: #f5b942; color: #f5b942; }
+    .sm-cell[data-type="Couple"] { background: rgba(236,72,153,0.2); border-color: #ec4899; color: #f9a8d4; }
+    .sm-cell[data-status="Maintenance"] { background: rgba(239,68,68,0.18); border-color: #ef4444; color: #fca5a5; }
+    .sm-cell[data-aisle="true"] { background: transparent; border: 1px dashed rgba(255,255,255,0.16); color: #64748b; }
+</style>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <a asp-action="Rooms" asp-route-id="@Model.TheaterId" class="text-white-50 text-decoration-none small">
+            <i class="bi bi-arrow-left me-1"></i>Quay lại danh sách phòng (@Model.Theater?.TheaterName)
+        </a>
+        <h4 class="text-white fw-bold mb-1 mt-1">
+            @Model.RoomName — <span class="text-info">@CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(Model.RoomType)</span>
+        </h4>
+        <div class="text-white-50 small">Chọn công cụ bên dưới rồi bấm vào ô ghế trên sơ đồ để đổi hạng ghế, bảo trì hoặc tạo lối đi.</div>
+    </div>
+    <button type="button" id="btnSaveSeatMap" class="adm-btn-primary">
+        <i class="bi bi-save"></i> Lưu Sơ Đồ Ghế
+    </button>
+</div>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success rounded-4 py-2 px-3 small mb-3">@TempData["Success"]</div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger rounded-4 py-2 px-3 small mb-3">@TempData["Error"]</div>
+}
+
+<div id="seatMapAlert" class="alert d-none py-2 px-3 small mb-3"></div>
+
+<div class="row g-4">
+    <div class="col-lg-9">
+        <div class="adm-card">
+            <!-- Brush Toolbar -->
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-4 pb-3 border-bottom border-secondary border-opacity-25">
+                <span class="text-white-50 small fw-bold me-1">Công cụ:</span>
+                <button type="button" class="sm-tool-btn active" data-tool="Standard">Ghế Thường</button>
+                <button type="button" class="sm-tool-btn" data-tool="VIP"><i class="bi bi-star-fill text-warning me-1"></i>Ghế VIP</button>
+                <button type="button" class="sm-tool-btn" data-tool="Couple"><i class="bi bi-hearts text-danger me-1"></i>Ghế Đôi (Couple 2 ô)</button>
+                <button type="button" class="sm-tool-btn" data-tool="Maintenance"><i class="bi bi-wrench me-1 text-danger"></i>Bảo trì / Khóa</button>
+                <button type="button" class="sm-tool-btn" data-tool="Aisle"><i class="bi bi-distribute-horizontal me-1"></i>Lối đi (Trống)</button>
+            </div>
+
+            <div class="text-center mb-3">
+                <div class="mx-auto mb-1" style="max-width:460px;height:8px;border-radius:999px;background:linear-gradient(90deg,transparent,#38bdf8,#ffffff,#38bdf8,transparent);"></div>
+                <div class="text-white-50 small fw-bold" style="letter-spacing:0.2em;">MÀN HÌNH CHIẾU</div>
+            </div>
+
+            <div class="sm-grid-wrap">
+                <div id="seatGridContainer">
+                    @for (int r = 1; r <= rows; r++)
+                    {
+                        char rowChar = (char)('A' + r - 1);
+                        <div class="sm-row" data-row="@r">
+                            <span class="sm-row-lbl">@rowChar</span>
+                            @for (int c = 1; c <= cols; c++)
+                            {
+                                seatByCoord.TryGetValue((r, c), out var seat);
+                                bool isAisle = seat == null;
+                                bool hasHist = seat != null && historySet.Contains(seat.SeatId);
+                                bool hasUpcoming = seat != null && upcomingSet.Contains(seat.SeatId);
+                                string sType = seat?.SeatType ?? "Standard";
+                                string sStatus = seat?.Status ?? "Active";
+                                string sNum = seat?.SeatNumber ?? "";
+                                string coupleGrp = seat?.CoupleGroupId ?? "";
+
+                                <div class="sm-cell"
+                                     data-row="@r"
+                                     data-col="@c"
+                                     data-seatid="@(seat?.SeatId ?? 0)"
+                                     data-seatnumber="@sNum"
+                                     data-type="@sType"
+                                     data-status="@sStatus"
+                                     data-couple="@coupleGrp"
+                                     data-aisle="@isAisle.ToString().ToLower()"
+                                     data-history="@hasHist.ToString().ToLower()"
+                                     data-upcoming="@hasUpcoming.ToString().ToLower()"
+                                     title="@(isAisle ? "Ô lối đi" : $"Ghế {sNum} ({sType} - {sStatus})")">
+                                    @if (isAisle)
+                                    {
+                                        <span>·</span>
+                                    }
+                                    else if (sStatus == "Maintenance")
+                                    {
+                                        <i class="bi bi-wrench"></i>
+                                    }
+                                    else
+                                    {
+                                        <span>@sNum</span>
+                                    }
+                                </div>
+                            }
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1 js-apply-row" data-row="@r" title="Áp dụng công cụ cho cả hàng @rowChar">Hàng @rowChar</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-3">
+        <div class="adm-card mb-3">
+            <h6 class="fw-bold text-white mb-3">Thống Kê Nhanh</h6>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-white-50">Tổng ghế mở bán:</span>
+                <strong class="text-success" id="statActive">0</strong>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-white-50">Ghế VIP:</span>
+                <strong class="text-warning" id="statVip">0</strong>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-white-50">Ghế Đôi (Couple):</span>
+                <strong class="text-danger" id="statCouple">0</strong>
+            </div>
+            <div class="d-flex justify-content-between small">
+                <span class="text-white-50">Đang bảo trì:</span>
+                <strong class="text-secondary" id="statMaint">0</strong>
+            </div>
+        </div>
+
+        <div class="adm-card">
+            <h6 class="fw-bold text-white mb-2">Tạo Nhanh Lưới Ghế Mẫu</h6>
+            <p class="text-white-50 small">Chỉ dùng cho phòng chưa phát sinh vé lịch sử.</p>
+            <form asp-action="GenerateSeatLayout" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="roomId" value="@Model.RoomId" />
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label">Số hàng</label>
+                        <input type="number" name="rows" value="@rows" min="2" max="18" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Số ghế/hàng</label>
+                        <input type="number" name="cols" value="@cols" min="4" max="20" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label">Lối đi sau cột</label>
+                        <input type="number" name="aisleAfterCol" placeholder="VD: 5" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">VIP từ hàng</label>
+                        <input type="number" name="vipFromRow" value="@Math.Max(1, rows - 1)" min="1" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="lastRowCouple" value="true" id="chkCouple" checked />
+                    <label class="form-check-label small" for="chkCouple">Hàng cuối là Ghế Đôi</label>
+                </div>
+                <button type="submit" class="btn btn-sm btn-outline-warning w-100 rounded-3">Sinh Sơ Đồ Mẫu</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var currentTool = 'Standard';
+            var rowCount = @rows;
+            var colCount = @cols;
+            var roomId = @Model.RoomId;
+
+            document.querySelectorAll('.sm-tool-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('.sm-tool-btn').forEach(function (b) { b.classList.remove('active'); });
+                    btn.classList.add('active');
+                    currentTool = btn.getAttribute('data-tool');
+                });
+            });
+
+            function renumberRow(rowIdx) {
+                var rowChar = String.fromCharCode(64 + rowIdx);
+                var rowCells = Array.from(document.querySelectorAll('.sm-cell[data-row="' + rowIdx + '"]'))
+                    .sort(function (a, b) { return parseInt(a.dataset.col) - parseInt(b.dataset.col); });
+
+                var seq = 0;
+                rowCells.forEach(function (cell) {
+                    if (cell.dataset.aisle === 'true') {
+                        cell.dataset.seatnumber = '';
+                        cell.innerHTML = '<span>·</span>';
+                    } else {
+                        seq++;
+                        var num = rowChar + seq;
+                        cell.dataset.seatnumber = num;
+                        if (cell.dataset.status === 'Maintenance') {
+                            cell.innerHTML = '<i class="bi bi-wrench"></i>';
+                        } else {
+                            cell.innerHTML = '<span>' + num + '</span>';
+                        }
+                    }
+                });
+            }
+
+            function refreshStats() {
+                var cells = Array.from(document.querySelectorAll('.sm-cell'));
+                var active = 0, vip = 0, couple = 0, maint = 0;
+                cells.forEach(function (c) {
+                    if (c.dataset.aisle === 'true') return;
+                    if (c.dataset.status === 'Maintenance') { maint++; return; }
+                    if (c.dataset.status === 'Active') {
+                        active++;
+                        if (c.dataset.type === 'VIP') vip++;
+                        if (c.dataset.type === 'Couple') couple++;
+                    }
+                });
+                document.getElementById('statActive').textContent = active;
+                document.getElementById('statVip').textContent = vip;
+                document.getElementById('statCouple').textContent = couple;
+                document.getElementById('statMaint').textContent = maint;
+            }
+
+            function applyToolToCell(cell, tool) {
+                var r = parseInt(cell.dataset.row, 10);
+                var c = parseInt(cell.dataset.col, 10);
+
+                if (tool === 'Aisle') {
+                    if (cell.dataset.history === 'true') {
+                        alert('Ghế ' + cell.dataset.seatnumber + ' đã có vé lịch sử nên không thể chuyển thành lối đi. Vui lòng chọn "Bảo trì".');
+                        return;
+                    }
+                    cell.dataset.aisle = 'true';
+                    cell.dataset.status = 'Disabled';
+                    cell.dataset.couple = '';
+                    renumberRow(r);
+                    refreshStats();
+                    return;
+                }
+
+                if (tool === 'Maintenance') {
+                    if (cell.dataset.aisle === 'true') return;
+                    if (cell.dataset.upcoming === 'true') {
+                        alert('Ghế ' + cell.dataset.seatnumber + ' đang có vé đặt cho suất chiếu sắp tới!');
+                        return;
+                    }
+                    cell.dataset.status = (cell.dataset.status === 'Maintenance') ? 'Active' : 'Maintenance';
+                    renumberRow(r);
+                    refreshStats();
+                    return;
+                }
+
+                if (tool === 'Couple') {
+                    var partner = document.querySelector('.sm-cell[data-row="' + r + '"][data-col="' + (c + 1) + '"]');
+                    if (!partner || partner.dataset.aisle === 'true') {
+                        alert('Để tạo Ghế Đôi, ô bên phải phải là một ghế liền kề (không phải biên hoặc lối đi).');
+                        return;
+                    }
+                    cell.dataset.aisle = 'false';
+                    cell.dataset.status = 'Active';
+                    cell.dataset.type = 'Couple';
+                    partner.dataset.aisle = 'false';
+                    partner.dataset.status = 'Active';
+                    partner.dataset.type = 'Couple';
+                    renumberRow(r);
+                    var grp = cell.dataset.seatnumber + '-' + partner.dataset.seatnumber;
+                    cell.dataset.couple = grp;
+                    partner.dataset.couple = grp;
+                    refreshStats();
+                    return;
+                }
+
+                // Standard or VIP
+                cell.dataset.aisle = 'false';
+                cell.dataset.status = 'Active';
+                cell.dataset.type = tool;
+                cell.dataset.couple = '';
+                renumberRow(r);
+                refreshStats();
+            }
+
+            document.querySelectorAll('.sm-cell').forEach(function (cell) {
+                cell.addEventListener('click', function () {
+                    applyToolToCell(cell, currentTool);
+                });
+            });
+
+            document.querySelectorAll('.js-apply-row').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var r = parseInt(btn.dataset.row, 10);
+                    var rowCells = Array.from(document.querySelectorAll('.sm-cell[data-row="' + r + '"]'))
+                        .sort(function (a, b) { return parseInt(a.dataset.col) - parseInt(b.dataset.col); });
+
+                    if (currentTool === 'Couple') {
+                        for (var i = 0; i < rowCells.length - 1; i += 2) {
+                            if (rowCells[i].dataset.aisle === 'false' && rowCells[i + 1].dataset.aisle === 'false') {
+                                applyToolToCell(rowCells[i], 'Couple');
+                            }
+                        }
+                    } else {
+                        rowCells.forEach(function (c) { applyToolToCell(c, currentTool); });
+                    }
+                });
+            });
+
+            document.getElementById('btnSaveSeatMap').addEventListener('click', async function () {
+                var btn = this;
+                var alertBox = document.getElementById('seatMapAlert');
+                var cells = Array.from(document.querySelectorAll('.sm-cell')).map(function (c) {
+                    return {
+                        rowIndex: parseInt(c.dataset.row, 10),
+                        colIndex: parseInt(c.dataset.col, 10),
+                        seatNumber: c.dataset.seatnumber || '',
+                        seatType: c.dataset.type || 'Standard',
+                        coupleGroupId: c.dataset.couple || null,
+                        status: c.dataset.status || 'Active',
+                        isAisle: c.dataset.aisle === 'true'
+                    };
+                });
+
+                btn.disabled = true;
+                var csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                try {
+                    var res = await fetch('@Url.Action("SaveSeatMap", "Theaters", new { area = "Admin" })', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': csrf
+                        },
+                        body: JSON.stringify({ roomId: roomId, rowCount: rowCount, colCount: colCount, cells: cells })
+                    });
+                    var data = await res.json();
+                    alertBox.className = 'alert py-2 px-3 small mb-3 ' + (res.ok ? 'alert-success' : 'alert-danger');
+                    alertBox.textContent = data.message || (res.ok ? 'Đã lưu sơ đồ ghế.' : 'Lỗi lưu sơ đồ ghế.');
+                } catch (e) {
+                    alertBox.className = 'alert alert-danger py-2 px-3 small mb-3';
+                    alertBox.textContent = 'Lỗi kết nối máy chủ.';
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            refreshStats();
+        })();
+    </script>
+}

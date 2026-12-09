@@ -1,13 +1,20 @@
 using CinemaManagement.Helpers;
+using CinemaManagement.Models;
 using CinemaManagement.Models.ViewModels;
+using Microsoft.Extensions.Options;
 
 namespace CinemaManagement.Services
 {
     public class VnPayService : IVnPayService
     {
         private readonly IConfiguration _config;
+        private readonly BookingOptions _bookingOptions;
 
-        public VnPayService(IConfiguration config) => _config = config;
+        public VnPayService(IConfiguration config, IOptions<BookingOptions>? bookingOptions = null)
+        {
+            _config = config;
+            _bookingOptions = bookingOptions?.Value ?? new BookingOptions();
+        }
 
         private const string DefaultSandboxTmnCode = "CGXZLS0Z";
         private const string DefaultSandboxHashSecret = "XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN";
@@ -75,7 +82,10 @@ namespace CinemaManagement.Services
             string timestamp = vnNow.ToString("yyyyMMddHHmmss");
             pay.AddRequestData("vnp_TxnRef", $"{model.OrderId}_{timestamp}");
 
-            var expireDate = createDate.AddMinutes(15);
+            int ttlMinutes = _bookingOptions.HoldTimeoutMinutes > 0 ? _bookingOptions.HoldTimeoutMinutes : 5;
+            var expireDate = model.ExpireDate.HasValue
+                ? model.ExpireDate.Value.ToVietnamTime()
+                : createDate.AddMinutes(ttlMinutes);
             pay.AddRequestData("vnp_ExpireDate", expireDate.ToString("yyyyMMddHHmmss"));
 
             if (!string.IsNullOrWhiteSpace(bankCode))

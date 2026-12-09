@@ -13,6 +13,8 @@ DROP TABLE IF EXISTS "PasswordResetTokens" CASCADE;
 DROP TABLE IF EXISTS "DataProtectionKeys" CASCADE;
 DROP TABLE IF EXISTS "Payments" CASCADE;
 DROP TABLE IF EXISTS "Tickets" CASCADE;
+DROP TABLE IF EXISTS "BookingOrders" CASCADE;
+DROP TABLE IF EXISTS "PricingRules" CASCADE;
 DROP TABLE IF EXISTS "Showtimes" CASCADE;
 DROP TABLE IF EXISTS "Seats" CASCADE;
 DROP TABLE IF EXISTS "Rooms" CASCADE;
@@ -83,8 +85,10 @@ CREATE TABLE "Movies" (
     "PosterUrl"   VARCHAR(500),
     "BannerUrl"   VARCHAR(500),
     "TrailerUrl"  VARCHAR(500),
+    "AgeRating"   VARCHAR(10)  NOT NULL DEFAULT 'P',
     "Status"      VARCHAR(50)  DEFAULT 'Now Showing',
     CONSTRAINT "CK_Movies_Duration" CHECK ("Duration" > 0),
+    CONSTRAINT "CK_Movies_AgeRating" CHECK ("AgeRating" IN ('P', 'K', 'T13', 'T16', 'T18')),
     CONSTRAINT "CK_Movies_Status" CHECK ("Status" IN ('Now Showing', 'Coming Soon', 'Ended'))
 );
 
@@ -100,27 +104,59 @@ CREATE TABLE "MovieGenres" (
 -- Theaters
 CREATE TABLE "Theaters" (
     "TheaterId" SERIAL PRIMARY KEY,
-    "Name"      VARCHAR(150) NOT NULL,
-    "Address"   VARCHAR(255)
+    "Name"      VARCHAR(150)  NOT NULL,
+    "Address"   VARCHAR(255),
+    "City"      VARCHAR(100),
+    "Tier"      VARCHAR(30)   NOT NULL DEFAULT 'Standard',
+    "BasePrice" DECIMAL(18,2) NOT NULL DEFAULT 85000,
+    "IsActive"  BOOLEAN       NOT NULL DEFAULT TRUE
 );
 
 -- Rooms
 CREATE TABLE "Rooms" (
-    "RoomId"    SERIAL PRIMARY KEY,
-    "TheaterId" INT         NOT NULL,
-    "RoomName"  VARCHAR(50),
-    "SeatCount" INT         NOT NULL,
+    "RoomId"         SERIAL PRIMARY KEY,
+    "TheaterId"      INT           NOT NULL,
+    "RoomName"       VARCHAR(50),
+    "SeatCount"      INT           NOT NULL,
+    "RoomType"       VARCHAR(30)   NOT NULL DEFAULT 'Standard2D',
+    "PriceSurcharge" DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "RowCount"       INT           NOT NULL DEFAULT 5,
+    "ColCount"       INT           NOT NULL DEFAULT 10,
+    "IsActive"       BOOLEAN       NOT NULL DEFAULT TRUE,
     CONSTRAINT "FK_Rooms_Theaters" FOREIGN KEY ("TheaterId") REFERENCES "Theaters"("TheaterId") ON DELETE CASCADE
 );
 
 -- Seats
 CREATE TABLE "Seats" (
-    "SeatId"     SERIAL PRIMARY KEY,
-    "SeatNumber" VARCHAR(10) NOT NULL,
-    "SeatType"   VARCHAR(20) NOT NULL DEFAULT 'Standard',
-    "RoomId"     INT         NOT NULL,
+    "SeatId"        SERIAL PRIMARY KEY,
+    "SeatNumber"    VARCHAR(10) NOT NULL,
+    "RowLabel"      VARCHAR(5)  NOT NULL DEFAULT '',
+    "RowIndex"      INT         NOT NULL DEFAULT 0,
+    "ColIndex"      INT         NOT NULL DEFAULT 0,
+    "SeatType"      VARCHAR(20) NOT NULL DEFAULT 'Standard',
+    "CoupleGroupId" VARCHAR(20) NULL,
+    "Status"        VARCHAR(20) NOT NULL DEFAULT 'Active',
+    "RoomId"        INT         NOT NULL,
     CONSTRAINT "FK_Seats_Rooms" FOREIGN KEY ("RoomId") REFERENCES "Rooms"("RoomId") ON DELETE CASCADE,
-    CONSTRAINT "CK_Seats_Type" CHECK ("SeatType" IN ('Standard', 'VIP', 'Couple'))
+    CONSTRAINT "CK_Seats_Type" CHECK ("SeatType" IN ('Standard', 'VIP', 'Couple')),
+    CONSTRAINT "CK_Seats_Status" CHECK ("Status" IN ('Active', 'Maintenance', 'Disabled'))
+);
+
+CREATE UNIQUE INDEX "UQ_Seats_Room_SeatNumber" ON "Seats"("RoomId", "SeatNumber");
+CREATE UNIQUE INDEX "UQ_Seats_Room_Coords" ON "Seats"("RoomId", "RowIndex", "ColIndex");
+
+-- PricingRules
+CREATE TABLE "PricingRules" (
+    "RuleId"           SERIAL PRIMARY KEY,
+    "Name"             VARCHAR(150)  NOT NULL,
+    "TheaterId"        INT           NULL REFERENCES "Theaters"("TheaterId") ON DELETE CASCADE,
+    "RoomType"         VARCHAR(30)   NULL,
+    "SeatType"         VARCHAR(20)   NULL,
+    "DayType"          VARCHAR(20)   NOT NULL DEFAULT 'All',
+    "TimeSlot"         VARCHAR(20)   NOT NULL DEFAULT 'All',
+    "AdjustmentAmount" DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "Priority"         INT           NOT NULL DEFAULT 0,
+    "IsActive"         BOOLEAN       NOT NULL DEFAULT TRUE
 );
 
 -- Showtimes
@@ -135,15 +171,43 @@ CREATE TABLE "Showtimes" (
     CONSTRAINT "CK_Showtimes_Price" CHECK ("Price" > 0)
 );
 
+-- BookingOrders
+CREATE TABLE "BookingOrders" (
+    "BookingOrderId"   SERIAL PRIMARY KEY,
+    "BookingCode"      VARCHAR(32)   NOT NULL,
+    "QrSignature"      VARCHAR(64)   NOT NULL,
+    "UserId"           INT           NOT NULL REFERENCES "Users"("UserId") ON DELETE RESTRICT,
+    "SoldByStaffId"    INT           NULL REFERENCES "Users"("UserId") ON DELETE SET NULL,
+    "BookingChannel"   VARCHAR(20)   NOT NULL DEFAULT 'Online',
+    "ShowtimeId"       INT           NOT NULL REFERENCES "Showtimes"("ShowtimeId") ON DELETE RESTRICT,
+    "CustomerName"     VARCHAR(500)  NULL,
+    "CustomerEmail"    VARCHAR(500)  NULL,
+    "CustomerPhone"    VARCHAR(30)   NULL,
+    "TotalAmount"      DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "Status"           VARCHAR(30)   NOT NULL DEFAULT 'Pending',
+    "HeldUntil"        TIMESTAMPTZ   NULL,
+    "CreatedAt"        TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "ConfirmedAt"      TIMESTAMPTZ   NULL,
+    "TicketEmailSentAt" TIMESTAMPTZ  NULL
+);
+
+CREATE UNIQUE INDEX "UQ_BookingOrders_Code" ON "BookingOrders"("BookingCode");
+CREATE UNIQUE INDEX "UQ_BookingOrders_User_Pending" ON "BookingOrders"("UserId") WHERE "Status" = 'Pending' AND "BookingChannel" = 'Online';
+CREATE INDEX "IX_BookingOrders_Status_HeldUntil" ON "BookingOrders"("Status", "HeldUntil");
+
 -- Tickets
 CREATE TABLE "Tickets" (
-    "TicketId"    SERIAL PRIMARY KEY,
-    "ShowtimeId"  INT         NOT NULL,
-    "SeatId"      INT         NULL,
-    "UserId"      INT         NOT NULL,
-    "BookingTime" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    "HeldUntil"   TIMESTAMPTZ NULL,
-    "Status"      VARCHAR(50) DEFAULT 'Booked',
+    "TicketId"        SERIAL PRIMARY KEY,
+    "BookingOrderId"  INT           NULL REFERENCES "BookingOrders"("BookingOrderId") ON DELETE RESTRICT,
+    "ShowtimeId"      INT           NOT NULL,
+    "SeatId"          INT           NULL,
+    "UserId"          INT           NOT NULL,
+    "BookingTime"     TIMESTAMPTZ   DEFAULT CURRENT_TIMESTAMP,
+    "HeldUntil"       TIMESTAMPTZ   NULL,
+    "Status"          VARCHAR(50)   DEFAULT 'Booked',
+    "UnitPrice"       DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "CheckedInAt"     TIMESTAMPTZ   NULL,
+    "CheckedInByUserId" INT         NULL REFERENCES "Users"("UserId") ON DELETE SET NULL,
     CONSTRAINT "FK_Tickets_Showtimes" FOREIGN KEY ("ShowtimeId") REFERENCES "Showtimes"("ShowtimeId"),
     CONSTRAINT "FK_Tickets_Seats"     FOREIGN KEY ("SeatId")     REFERENCES "Seats"("SeatId"),
     CONSTRAINT "FK_Tickets_Users"     FOREIGN KEY ("UserId")     REFERENCES "Users"("UserId"),
@@ -154,15 +218,19 @@ CREATE UNIQUE INDEX "UQ_Ticket_Showtime_Seat" ON "Tickets"("ShowtimeId", "SeatId
 
 -- Payments
 CREATE TABLE "Payments" (
-    "PaymentId"     SERIAL PRIMARY KEY,
-    "Amount"        DECIMAL(18,2) NOT NULL DEFAULT 0,
-    "Method"        VARCHAR(50)   NOT NULL DEFAULT 'Cash',
-    "Status"        VARCHAR(50)   NOT NULL DEFAULT 'Pending',
-    "TransactionId" VARCHAR(100)  NULL,
-    "PaidAt"        TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "TicketId"      INT           NOT NULL UNIQUE,
-    CONSTRAINT "FK_Payments_Tickets" FOREIGN KEY ("TicketId") REFERENCES "Tickets"("TicketId") ON DELETE CASCADE
+    "PaymentId"      SERIAL PRIMARY KEY,
+    "Amount"         DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "Method"         VARCHAR(50)   NOT NULL DEFAULT 'Cash',
+    "Status"         VARCHAR(50)   NOT NULL DEFAULT 'Pending',
+    "TransactionId"  VARCHAR(100)  NULL,
+    "PaidAt"         TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "TicketId"       INT           NULL UNIQUE,
+    "BookingOrderId" INT           NULL,
+    CONSTRAINT "FK_Payments_Tickets" FOREIGN KEY ("TicketId") REFERENCES "Tickets"("TicketId") ON DELETE CASCADE,
+    CONSTRAINT "FK_Payments_BookingOrders" FOREIGN KEY ("BookingOrderId") REFERENCES "BookingOrders"("BookingOrderId") ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX "UQ_Payments_BookingOrderId" ON "Payments"("BookingOrderId") WHERE "BookingOrderId" IS NOT NULL;
 
 -- =======================================================
 -- 3. INDEXES
@@ -208,27 +276,27 @@ VALUES ('Hành động'), ('Hài hước'), ('Tâm lý'), ('Kinh dị'), ('Khoa 
 
 -- Movies (đã sửa: Godzilla x Kong có ReleaseDate tương lai đúng logic "Coming Soon";
 -- thêm 2 phim Coming Soon mới cho tháng 10 và 12/2026)
-INSERT INTO "Movies" ("Title", "Duration", "Description", "ReleaseDate", "PosterUrl", "BannerUrl", "TrailerUrl", "Status")
+INSERT INTO "Movies" ("Title", "Duration", "Description", "ReleaseDate", "PosterUrl", "BannerUrl", "TrailerUrl", "AgeRating", "Status")
 VALUES
-('Kung Fu Panda 4', 94, 'Sau khi được chọn làm Thủ Lĩnh Tinh Thần của Thung Lũng Bình Yên, Po cần tìm và huấn luyện một chiến binh Rồng mới, trong khi một kẻ thù độc ác mới là Tắc Kè Bông Chameleon đang nhăm nhe triệu hồi tất cả những kẻ phản diện từ quá khứ.', '2024-03-08', '/img/movies/kungfupanda4.jpg', '/img/movies/kungfupanda4-banner.jpg', 'https://www.youtube.com/embed/_inKs4eeHiI', 'Now Showing'),
-('Dune: Phần 2', 166, 'Paul Atreides hội ngộ cùng Chani và người Fremen khi anh tìm cách trả thù những kẻ đã hủy diệt gia đình mình. Đối mặt với sự lựa chọn giữa tình yêu của đời mình và số phận của vũ trụ, Paul cố gắng ngăn chặn một tương lai khủng khiếp mà chỉ anh mới có thể thấy trước.', '2024-03-01', '/img/movies/dune2.jpg', '/img/movies/dune2-banner.jpg', 'https://www.youtube.com/embed/Way9Dexny3w', 'Now Showing'),
-('Mai', 131, 'Mai là câu chuyện tình cảm nhẹ nhàng nhưng chứa đựng nhiều góc khuất tâm lý sâu sắc xoay quanh cuộc đời của một người phụ nữ tên Mai, người luôn nỗ lực vượt lên số phận và định kiến xã hội để tìm kiếm hạnh phúc đích thực.', '2024-02-10', '/img/movies/mai.jpg', '/img/movies/mai-banner.jpg', 'https://www.youtube.com/embed/W8VekFsJKZc', 'Now Showing'),
-('Quật Mộ Trùng Ma', 134, 'Hai pháp sư, một thầy phong thủy và một người chôn cất cùng nhau hợp tác để khai quật một ngôi mộ bí ẩn của một gia đình giàu có ở Mỹ, vô tình giải phóng một thế lực tà ác đáng sợ ẩn giấu bên dưới.', '2024-03-15', '/img/movies/quatmotrungma.jpg', '/img/movies/quatmotrungma-banner.jpg', 'https://www.youtube.com/embed/ag5d9Su53nA', 'Now Showing'),
-('Godzilla x Kong', 115, 'Godzilla và Kong phải gạt bỏ những bất hòa xưa cũ để cùng nhau hợp tác chống lại một mối đe dọa khổng lồ mới từ bên trong Trái Đất Rỗng, đe dọa sự tồn vong của cả hai loài và toàn nhân loại.', '2026-11-20', '/img/movies/godzillaxkong.jpg', '/img/movies/godzillaxkong-banner.jpg', 'https://www.youtube.com/embed/lV1OOlGwExM', 'Coming Soon'),
-('Avatar', 162, 'Một cựu thủy quân lục chiến bị liệt được phái đến hành tinh Pandora để thực hiện một nhiệm vụ đặc biệt, nhưng anh đã yêu một cô gái bản địa người Na''vi và phải chiến đấu để bảo vệ hành tinh quê hương của cô.', '2009-12-18', '/img/movies/avatar.jpg', '/img/movies/avatar-banner.jpg', 'https://www.youtube.com/embed/d9MyW72ELq0', 'Now Showing'),
-('Deadpool 2', 119, 'Deadpool phải thành lập một nhóm dị nhân mang tên X-Force để bảo vệ một cậu bé dị nhân trẻ tuổi khỏi Cable, một người lính đi xuyên thời gian.', '2018-05-18', '/img/movies/deadpool2.jpg', '/img/movies/deadpool2-banner.jpg', 'https://www.youtube.com/embed/73_1biulkYk', 'Now Showing'),
-('Fast & Furious 10', 141, 'Dom Toretto và gia đình của mình phải đối mặt với đối thủ nguy hiểm nhất từ trước đến nay: một kẻ thù đầy thù hận từ quá khứ muốn phá hủy tất cả những gì Dom yêu quý.', '2023-05-19', '/img/movies/fastx.jpg', '/img/movies/fastx-banner.jpg', 'https://www.youtube.com/embed/32RAq6JzguY', 'Now Showing'),
-('Biệt Đội Săn Ma: Kỷ Nguyên Băng Giá', 115, 'Gia đình Spengler quay trở lại nơi mọi thứ bắt đầu - trạm cứu hỏa thành phố New York mang tính biểu tượng - để lập nhóm với các Ghostbusters ban đầu, những người đã phát triển một phòng thí nghiệm nghiên cứu tối mật.', '2024-03-22', '/img/movies/ghostbusters.jpg', '/img/movies/ghostbusters-banner.jpg', 'https://www.youtube.com/embed/AbkYj4X_9g4', 'Now Showing'),
-('Võ Sĩ Giác Đấu 2', 148, 'Nhiều năm sau khi chứng kiến cái chết của Maximus dưới tay người chú của mình, Lucius buộc phải bước vào Đấu trường La Mã sau khi quê hương anh bị chinh phục bởi những vị hoàng đế tàn bạo.', '2024-11-22', '/img/movies/gladiator2.jpg', '/img/movies/gladiator2-banner.jpg', 'https://www.youtube.com/embed/4rgYUipGJNo', 'Now Showing'),
-('Sát Thủ John Wick: Phần 4', 169, 'John Wick tìm ra con đường đánh bại High Table. Nhưng trước khi có thể kiếm được tự do, Wick phải đối mặt với một kẻ thù mới có liên minh hùng mạnh trên toàn cầu và những thế lực biến bạn cũ thành kẻ thù.', '2023-03-24', '/img/movies/johnwick4.jpg', '/img/movies/johnwick4-banner.jpg', 'https://www.youtube.com/embed/qEVUtrk8_B4', 'Now Showing'),
-('Mufasa: Vua Sư Tử', 120, 'Rafiki kể câu chuyện về huyền thoại Mufasa cho cô sư tử con Kiara, con gái của Simba và Nala, với Timon và Pumbaa đóng vai trò kể chuyện hài hước.', '2024-12-20', '/img/movies/mufasa.jpg', '/img/movies/mufasa-banner.jpg', 'https://www.youtube.com/embed/o17MF9vnabg', 'Now Showing'),
-('Vùng Đất Câm Lặng: Ngày Một', 100, 'Trải nghiệm ngày thế giới rơi vào tĩnh lặng trong phần tiền truyện này của loạt phim kinh dị sinh tồn ăn khách.', '2024-06-28', '/img/movies/quietplace.jpg', '/img/movies/quietplace-banner.jpg', 'https://www.youtube.com/embed/YPY7J-flzE8', 'Now Showing'),
-('Sonic the Hedgehog 3', 110, 'Sonic, Knuckles và Tails tái hợp chống lại một đối thủ mới mạnh mẽ, Shadow, kẻ thù bí ẩn với sức mạnh vượt trội.', '2024-12-20', '/img/movies/sonic3.jpg', '/img/movies/sonic3-banner.jpg', 'https://www.youtube.com/embed/qSu6i2iFMO0', 'Now Showing'),
-('Người Nhện: Du Hành Vũ Trụ Nhện', 140, 'Miles Morales tái hợp với Gwen Stacy để thực hiện một cuộc phiêu lưu xuyên qua Đa vũ trụ, nơi anh gặp một nhóm Người Nhện chịu trách nhiệm bảo vệ sự tồn tại của nó.', '2023-06-02', '/img/movies/spiderman.jpg', '/img/movies/spiderman-banner.jpg', 'https://www.youtube.com/embed/shW9i6k8cB0', 'Now Showing'),
-('Titanic', 194, 'Câu chuyện tình yêu đầy bi kịch giữa chàng họa sĩ nghèo Jack Dawson và tiểu thư quý tộc Rose DeWitt Bukater trên con tàu Titanic định mệnh.', '1997-12-19', '/img/movies/titanic.jpg', '/img/movies/titanic-banner.jpg', 'https://www.youtube.com/embed/I10q6fj4n3U', 'Now Showing'),
-('Chiến Binh Báo Đen: Wakanda Bất Diệt', 161, 'Nữ hoàng Ramonda, Shuri, M''Baku, Okoye và Dora Milaje chiến đấu để bảo vệ quốc gia của họ khỏi sự can thiệp của các cường quốc thế giới sau cái chết của Vua T''Challa.', '2022-11-11', '/img/movies/wakanda.jpg', '/img/movies/wakanda-banner.jpg', 'https://www.youtube.com/embed/_Z3QKkl1WyM', 'Now Showing'),
-('Avatar 3: Lửa và Tro Tàn', 190, 'Jake Sully và gia đình Na''vi tiếp tục cuộc chiến bảo vệ Pandora trước một bộ tộc Na''vi hung hãn mới xuất hiện.', '2026-10-16', '/img/movies/avatar3.jpg', '/img/movies/avatar3-banner.jpg', 'https://www.youtube.com/embed/a8Gx8wiNbs8', 'Coming Soon'),
-('Zootopia 2', 108, 'Judy Hopps và Nick Wilde trở lại điều tra một vụ án mới, dẫn họ khám phá những ngóc ngách chưa từng biết đến của thành phố Zootopia.', '2026-12-04', '/img/movies/zootopia2.jpg', '/img/movies/zootopia2-banner.jpg', 'https://www.youtube.com/embed/jWM0ct-OLsM', 'Coming Soon');
+('Kung Fu Panda 4', 94, 'Sau khi được chọn làm Thủ Lĩnh Tinh Thần của Thung Lũng Bình Yên, Po cần tìm và huấn luyện một chiến binh Rồng mới, trong khi một kẻ thù độc ác mới là Tắc Kè Bông Chameleon đang nhăm nhe triệu hồi tất cả những kẻ phản diện từ quá khứ.', '2024-03-08', '/img/movies/kungfupanda4.jpg', '/img/movies/kungfupanda4-banner.jpg', 'https://www.youtube.com/embed/_inKs4eeHiI', 'P', 'Now Showing'),
+('Dune: Phần 2', 166, 'Paul Atreides hội ngộ cùng Chani và người Fremen khi anh tìm cách trả thù những kẻ đã hủy diệt gia đình mình. Đối mặt với sự lựa chọn giữa tình yêu của đời mình và số phận của vũ trụ, Paul cố gắng ngăn chặn một tương lai khủng khiếp mà chỉ anh mới có thể thấy trước.', '2024-03-01', '/img/movies/dune2.jpg', '/img/movies/dune2-banner.jpg', 'https://www.youtube.com/embed/Way9Dexny3w', 'T18', 'Now Showing'),
+('Mai', 131, 'Mai là câu chuyện tình cảm nhẹ nhàng nhưng chứa đựng nhiều góc khuất tâm lý sâu sắc xoay quanh cuộc đời của một người phụ nữ tên Mai, người luôn nỗ lực vượt lên số phận và định kiến xã hội để tìm kiếm hạnh phúc đích thực.', '2024-02-10', '/img/movies/mai.jpg', '/img/movies/mai-banner.jpg', 'https://www.youtube.com/embed/W8VekFsJKZc', 'T18', 'Now Showing'),
+('Quật Mộ Trùng Ma', 134, 'Hai pháp sư, một thầy phong thủy và một người chôn cất cùng nhau hợp tác để khai quật một ngôi mộ bí ẩn của một gia đình giàu có ở Mỹ, vô tình giải phóng một thế lực tà ác đáng sợ ẩn giấu bên dưới.', '2024-03-15', '/img/movies/quatmotrungma.jpg', '/img/movies/quatmotrungma-banner.jpg', 'https://www.youtube.com/embed/ag5d9Su53nA', 'T18', 'Now Showing'),
+('Godzilla x Kong', 115, 'Godzilla và Kong phải gạt bỏ những bất hòa xưa cũ để cùng nhau hợp tác chống lại một mối đe dọa khổng lồ mới từ bên trong Trái Đất Rỗng, đe dọa sự tồn vong của cả hai loài và toàn nhân loại.', '2026-11-20', '/img/movies/godzillaxkong.jpg', '/img/movies/godzillaxkong-banner.jpg', 'https://www.youtube.com/embed/lV1OOlGwExM', 'T13', 'Coming Soon'),
+('Avatar', 162, 'Một cựu thủy quân lục chiến bị liệt được phái đến hành tinh Pandora để thực hiện một nhiệm vụ đặc biệt, nhưng anh đã yêu một cô gái bản địa người Na''vi và phải chiến đấu để bảo vệ hành tinh quê hương của cô.', '2009-12-18', '/img/movies/avatar.jpg', '/img/movies/avatar-banner.jpg', 'https://www.youtube.com/embed/d9MyW72ELq0', 'T13', 'Now Showing'),
+('Deadpool 2', 119, 'Deadpool phải thành lập một nhóm dị nhân mang tên X-Force để bảo vệ một cậu bé dị nhân trẻ tuổi khỏi Cable, một người lính đi xuyên thời gian.', '2018-05-18', '/img/movies/deadpool2.jpg', '/img/movies/deadpool2-banner.jpg', 'https://www.youtube.com/embed/73_1biulkYk', 'T16', 'Now Showing'),
+('Fast & Furious 10', 141, 'Dom Toretto và gia đình của mình phải đối mặt với đối thủ nguy hiểm nhất từ trước đến nay: một kẻ thù đầy thù hận từ quá khứ muốn phá hủy tất cả những gì Dom yêu quý.', '2023-05-19', '/img/movies/fastx.jpg', '/img/movies/fastx-banner.jpg', 'https://www.youtube.com/embed/32RAq6JzguY', 'T13', 'Now Showing'),
+('Biệt Đội Săn Ma: Kỷ Nguyên Băng Giá', 115, 'Gia đình Spengler quay trở lại nơi mọi thứ bắt đầu - trạm cứu hỏa thành phố New York mang tính biểu tượng - để lập nhóm với các Ghostbusters ban đầu, những người đã phát triển một phòng thí nghiệm nghiên cứu tối mật.', '2024-03-22', '/img/movies/ghostbusters.jpg', '/img/movies/ghostbusters-banner.jpg', 'https://www.youtube.com/embed/AbkYj4X_9g4', 'T16', 'Now Showing'),
+('Võ Sĩ Giác Đấu 2', 148, 'Nhiều năm sau khi chứng kiến cái chết của Maximus dưới tay người chú của mình, Lucius buộc phải bước vào Đấu trường La Mã sau khi quê hương anh bị chinh phục bởi những vị hoàng đế tàn bạo.', '2024-11-22', '/img/movies/gladiator2.jpg', '/img/movies/gladiator2-banner.jpg', 'https://www.youtube.com/embed/4rgYUipGJNo', 'T16', 'Now Showing'),
+('Sát Thủ John Wick: Phần 4', 169, 'John Wick tìm ra con đường đánh bại High Table. Nhưng trước khi có thể kiếm được tự do, Wick phải đối mặt với một kẻ thù mới có liên minh hùng mạnh trên toàn cầu và những thế lực biến bạn cũ thành kẻ thù.', '2023-03-24', '/img/movies/johnwick4.jpg', '/img/movies/johnwick4-banner.jpg', 'https://www.youtube.com/embed/qEVUtrk8_B4', 'T18', 'Now Showing'),
+('Mufasa: Vua Sư Tử', 120, 'Rafiki kể câu chuyện về huyền thoại Mufasa cho cô sư tử con Kiara, con gái của Simba và Nala, với Timon và Pumbaa đóng vai trò kể chuyện hài hước.', '2024-12-20', '/img/movies/mufasa.jpg', '/img/movies/mufasa-banner.jpg', 'https://www.youtube.com/embed/o17MF9vnabg', 'K', 'Now Showing'),
+('Vùng Đất Câm Lặng: Ngày Một', 100, 'Trải nghiệm ngày thế giới rơi vào tĩnh lặng trong phần tiền truyện này của loạt phim kinh dị sinh tồn ăn khách.', '2024-06-28', '/img/movies/quietplace.jpg', '/img/movies/quietplace-banner.jpg', 'https://www.youtube.com/embed/YPY7J-flzE8', 'T13', 'Now Showing'),
+('Sonic the Hedgehog 3', 110, 'Sonic, Knuckles và Tails tái hợp chống lại một đối thủ mới mạnh mẽ, Shadow, kẻ thù bí ẩn với sức mạnh vượt trội.', '2024-12-20', '/img/movies/sonic3.jpg', '/img/movies/sonic3-banner.jpg', 'https://www.youtube.com/embed/qSu6i2iFMO0', 'K', 'Now Showing'),
+('Người Nhện: Du Hành Vũ Trụ Nhện', 140, 'Miles Morales tái hợp với Gwen Stacy để thực hiện một cuộc phiêu lưu xuyên qua Đa vũ trụ, nơi anh gặp một nhóm Người Nhện chịu trách nhiệm bảo vệ sự tồn tại của nó.', '2023-06-02', '/img/movies/spiderman.jpg', '/img/movies/spiderman-banner.jpg', 'https://www.youtube.com/embed/shW9i6k8cB0', 'T13', 'Now Showing'),
+('Titanic', 194, 'Câu chuyện tình yêu đầy bi kịch giữa chàng họa sĩ nghèo Jack Dawson và tiểu thư quý tộc Rose DeWitt Bukater trên con tàu Titanic định mệnh.', '1997-12-19', '/img/movies/titanic.jpg', '/img/movies/titanic-banner.jpg', 'https://www.youtube.com/embed/I10q6fj4n3U', 'T16', 'Now Showing'),
+('Chiến Binh Báo Đen: Wakanda Bất Diệt', 161, 'Nữ hoàng Ramonda, Shuri, M''Baku, Okoye và Dora Milaje chiến đấu để bảo vệ quốc gia của họ khỏi sự can thiệp của các cường quốc thế giới sau cái chết của Vua T''Challa.', '2022-11-11', '/img/movies/wakanda.jpg', '/img/movies/wakanda-banner.jpg', 'https://www.youtube.com/embed/_Z3QKkl1WyM', 'T13', 'Now Showing'),
+('Avatar 3: Lửa và Tro Tàn', 190, 'Jake Sully và gia đình Na''vi tiếp tục cuộc chiến bảo vệ Pandora trước một bộ tộc Na''vi hung hãn mới xuất hiện.', '2026-10-16', '/img/movies/avatar3.jpg', '/img/movies/avatar3-banner.jpg', 'https://www.youtube.com/embed/a8Gx8wiNbs8', 'T13', 'Coming Soon'),
+('Zootopia 2', 108, 'Judy Hopps và Nick Wilde trở lại điều tra một vụ án mới, dẫn họ khám phá những ngóc ngách chưa từng biết đến của thành phố Zootopia.', '2026-12-04', '/img/movies/zootopia2.jpg', '/img/movies/zootopia2-banner.jpg', 'https://www.youtube.com/embed/jWM0ct-OLsM', 'P', 'Coming Soon');
 
 -- MovieGenres (đã thêm genre cho 2 phim mới: id 18, 19)
 INSERT INTO "MovieGenres" ("MovieId", "GenreId") VALUES
@@ -252,23 +320,52 @@ INSERT INTO "MovieGenres" ("MovieId", "GenreId") VALUES
 (18, 1), (18, 5),
 (19, 2), (19, 6);
 
--- Theaters
-INSERT INTO "Theaters" ("Name", "Address") VALUES
-('CinemaHub Nguyễn Huệ', '123 Nguyễn Huệ, Q1, TP.HCM'),
-('CinemaHub Hà Đông', '110 Trần Phú, Hà Đông, Hà Nội'),
-('CinemaHub Đà Nẵng', '910A Ngô Quyền, Sơn Trà, Đà Nẵng'),
-('CinemaHub Cần Thơ', 'Đại lộ Hoà Bình, Ninh Kiều, Cần Thơ'),
-('CinemaHub Huế', 'Vincom Plaza, Phú Nhuận, Huế');
+-- Theaters (Cụm rạp theo hạng giá khác nhau)
+INSERT INTO "Theaters" ("Name", "Address", "City", "Tier", "BasePrice", "IsActive") VALUES
+('CinemaHub Nguyễn Huệ', '123 Nguyễn Huệ, Q1, TP.HCM', 'TP.HCM', 'Flagship', 95000, TRUE),
+('CinemaHub Hà Đông', '110 Trần Phú, Hà Đông, Hà Nội', 'Hà Nội', 'Flagship', 90000, TRUE),
+('CinemaHub Đà Nẵng', '910A Ngô Quyền, Sơn Trà, Đà Nẵng', 'Đà Nẵng', 'Standard', 80000, TRUE),
+('CinemaHub Cần Thơ', 'Đại lộ Hoà Bình, Ninh Kiều, Cần Thơ', 'Cần Thơ', 'Regional', 75000, TRUE),
+('CinemaHub Huế', 'Vincom Plaza, Phú Nhuận, Huế', 'Huế', 'Regional', 70000, TRUE);
 
--- Rooms (25 phòng)
-INSERT INTO "Rooms" ("TheaterId", "RoomName", "SeatCount") VALUES
-(1, 'Phòng 1', 30), (1, 'Phòng 2', 20),
-(2, 'Phòng 1', 40), (2, 'Phòng 2', 40), (2, 'Phòng 3', 30), (2, 'Phòng 4', 30), (2, 'Phòng 5', 50),
-(3, 'Phòng 1', 50), (3, 'Phòng 2', 40), (3, 'Phòng 3', 40), (3, 'Phòng 4', 30), (3, 'Phòng 5', 30), (3, 'Phòng 6', 30),
-(4, 'Phòng 1', 40), (4, 'Phòng 2', 40), (4, 'Phòng 3', 30), (4, 'Phòng 4', 30), (4, 'Phòng 5', 20),
-(5, 'Phòng 1', 50), (5, 'Phòng 2', 40), (5, 'Phòng 3', 40), (5, 'Phòng 4', 30), (5, 'Phòng 5', 30), (5, 'Phòng 6', 30), (5, 'Phòng 7', 20);
+-- Rooms (25 phòng — có phân loại IMAX, DolbyAtmos, 3D và Standard2D)
+INSERT INTO "Rooms" ("TheaterId", "RoomName", "SeatCount", "RoomType", "PriceSurcharge", "RowCount", "ColCount", "IsActive") VALUES
+(1, 'Phòng 1', 30, 'IMAX', 65000, 5, 6, TRUE),
+(1, 'Phòng 2', 20, 'DolbyAtmos', 25000, 4, 5, TRUE),
+(2, 'Phòng 1', 40, 'IMAX', 65000, 5, 8, TRUE),
+(2, 'Phòng 2', 40, '3D', 20000, 5, 8, TRUE),
+(2, 'Phòng 3', 30, 'Standard2D', 0, 5, 6, TRUE),
+(2, 'Phòng 4', 30, 'Standard2D', 0, 5, 6, TRUE),
+(2, 'Phòng 5', 50, 'Standard2D', 0, 5, 10, TRUE),
+(3, 'Phòng 1', 50, 'IMAX', 60000, 5, 10, TRUE),
+(3, 'Phòng 2', 40, 'DolbyAtmos', 25000, 5, 8, TRUE),
+(3, 'Phòng 3', 40, 'Standard2D', 0, 5, 8, TRUE),
+(3, 'Phòng 4', 30, 'Standard2D', 0, 5, 6, TRUE),
+(3, 'Phòng 5', 30, 'Standard2D', 0, 5, 6, TRUE),
+(3, 'Phòng 6', 30, 'Standard2D', 0, 5, 6, TRUE),
+(4, 'Phòng 1', 40, '3D', 20000, 5, 8, TRUE),
+(4, 'Phòng 2', 40, 'Standard2D', 0, 5, 8, TRUE),
+(4, 'Phòng 3', 30, 'Standard2D', 0, 5, 6, TRUE),
+(4, 'Phòng 4', 30, 'Standard2D', 0, 5, 6, TRUE),
+(4, 'Phòng 5', 20, 'Standard2D', 0, 4, 5, TRUE),
+(5, 'Phòng 1', 50, 'DolbyAtmos', 20000, 5, 10, TRUE),
+(5, 'Phòng 2', 40, 'Standard2D', 0, 5, 8, TRUE),
+(5, 'Phòng 3', 40, 'Standard2D', 0, 5, 8, TRUE),
+(5, 'Phòng 4', 30, 'Standard2D', 0, 5, 6, TRUE),
+(5, 'Phòng 5', 30, 'Standard2D', 0, 5, 6, TRUE),
+(5, 'Phòng 6', 30, 'Standard2D', 0, 5, 6, TRUE),
+(5, 'Phòng 7', 20, 'Standard2D', 0, 4, 5, TRUE);
 
--- Sinh ghế tự động (PL/pgSQL Block)
+-- PricingRules mặc định
+INSERT INTO "PricingRules" ("Name", "TheaterId", "RoomType", "SeatType", "DayType", "TimeSlot", "AdjustmentAmount", "Priority", "IsActive") VALUES
+('Suất sáng trước 12h (-10k)', NULL, NULL, NULL, 'All', 'Morning', -10000, 10, TRUE),
+('Suất tối từ 17h (+10k)', NULL, NULL, NULL, 'All', 'Evening', 10000, 10, TRUE),
+('Phụ thu Cuối tuần T7-CN (+15k)', NULL, NULL, NULL, 'Weekend', 'All', 15000, 20, TRUE),
+('Phụ thu Ghế VIP (+15k)', NULL, NULL, 'VIP', 'All', 'All', 15000, 30, TRUE),
+('Phụ thu thêm VIP phòng IMAX (+5k)', NULL, 'IMAX', 'VIP', 'All', 'All', 5000, 40, TRUE),
+('Phụ thu Ghế Đôi Couple (+25k/ghế)', NULL, NULL, 'Couple', 'All', 'All', 25000, 30, TRUE);
+
+-- Sinh ghế tự động (PL/pgSQL Block — bao gồm RowIndex/ColIndex và ghế Couple ở hàng cuối phòng >= 40 ghế)
 DO $$
 DECLARE
     r_id INT;
@@ -276,8 +373,10 @@ DECLARE
     max_row CHAR(1);
     max_col INT;
     r_char CHAR(1);
+    r_idx INT;
     c_idx INT;
     s_type VARCHAR(20);
+    c_group VARCHAR(20);
     r_code INT;
 BEGIN
     FOR r_id IN 1..25 LOOP
@@ -291,31 +390,41 @@ BEGIN
 
         FOR r_code IN ASCII('A')..ASCII(max_row) LOOP
             r_char := CHR(r_code);
+            r_idx := r_code - ASCII('A') + 1;
             FOR c_idx IN 1..max_col LOOP
-                IF r_code >= ASCII(max_row) - 1 THEN
+                c_group := NULL;
+                IF s_count >= 40 AND r_code = ASCII(max_row) AND (max_col % 2 = 0) THEN
+                    s_type := 'Couple';
+                    IF (c_idx % 2 = 1) THEN
+                        c_group := r_char || c_idx::TEXT || '-' || r_char || (c_idx + 1)::TEXT;
+                    ELSE
+                        c_group := r_char || (c_idx - 1)::TEXT || '-' || r_char || c_idx::TEXT;
+                    END IF;
+                ELSIF r_code >= ASCII(max_row) - 1 THEN
                     s_type := 'VIP';
                 ELSE
                     s_type := 'Standard';
                 END IF;
 
-                INSERT INTO "Seats" ("SeatNumber", "SeatType", "RoomId")
-                VALUES (r_char || c_idx::TEXT, s_type, r_id);
+                INSERT INTO "Seats" ("SeatNumber", "RowLabel", "RowIndex", "ColIndex", "SeatType", "CoupleGroupId", "Status", "RoomId")
+                VALUES (r_char || c_idx::TEXT, r_char, r_idx, c_idx, s_type, c_group, 'Active', r_id);
             END LOOP;
         END LOOP;
     END LOOP;
 END $$;
 
--- Sinh suất chiếu tự động — từ HÔM NAY (CURRENT_DATE) đến hết 31/12/2026
--- Chỉ lấy các phim đang "Now Showing"; phim "Coming Soon" chưa có suất chiếu là đúng logic.
+-- Sinh suất chiếu tự động — giá tính theo Cụm rạp + Loại phòng (IMAX/Dolby/3D/2D) + Khung giờ + Cuối tuần
 DO $$
 DECLARE
     movie_ids INT[];
     movie_count INT;
     d DATE;
-    r_id INT;
+    r_rec RECORD;
     slot_info RECORD;
     movie_idx INT;
     target_movie_id INT;
+    computed_price DECIMAL(18,2);
+    day_adj DECIMAL(18,2);
     start_date DATE := CURRENT_DATE;
     end_date   DATE := '2026-12-31';
 BEGIN
@@ -324,24 +433,31 @@ BEGIN
     movie_count := array_length(movie_ids, 1);
 
     FOR d IN SELECT generate_series(start_date, end_date, '1 day'::INTERVAL)::DATE LOOP
-        FOR r_id IN 1..25 LOOP
+        day_adj := CASE WHEN EXTRACT(DOW FROM d) IN (0, 6) THEN 15000.0 ELSE 0.0 END;
+        FOR r_rec IN (
+            SELECT r."RoomId", r."PriceSurcharge", t."BasePrice"
+            FROM "Rooms" r
+            JOIN "Theaters" t ON t."TheaterId" = r."TheaterId"
+            ORDER BY r."RoomId"
+        ) LOOP
             FOR slot_info IN (
-                SELECT 1 as slot, 9 as h, 0 as mn, 75000.0 as price UNION ALL
-                SELECT 2, 11, 30, 85000.0 UNION ALL
-                SELECT 3, 14, 0, 90000.0 UNION ALL
-                SELECT 4, 16, 30, 95000.0 UNION ALL
-                SELECT 5, 19, 0, 110000.0 UNION ALL
-                SELECT 6, 21, 30, 105000.0
+                SELECT 1 as slot, 9 as h, 0 as mn, -10000.0 as time_adj UNION ALL
+                SELECT 2, 11, 30, -10000.0 UNION ALL
+                SELECT 3, 14, 0, 0.0 UNION ALL
+                SELECT 4, 16, 30, 0.0 UNION ALL
+                SELECT 5, 19, 0, 10000.0 UNION ALL
+                SELECT 6, 21, 30, 10000.0
             ) LOOP
-                movie_idx := ((r_id + EXTRACT(DAY FROM d)::INT + slot_info.slot) % movie_count) + 1;
+                movie_idx := ((r_rec."RoomId" + EXTRACT(DAY FROM d)::INT + slot_info.slot) % movie_count) + 1;
                 target_movie_id := movie_ids[movie_idx];
+                computed_price := GREATEST(45000.0, r_rec."BasePrice" + r_rec."PriceSurcharge" + day_adj + slot_info.time_adj);
 
                 INSERT INTO "Showtimes" ("MovieId", "RoomId", "StartTime", "Price")
                 VALUES (
                     target_movie_id,
-                    r_id,
+                    r_rec."RoomId",
                     (d + (slot_info.h || ' hours')::INTERVAL + (slot_info.mn || ' minutes')::INTERVAL),
-                    slot_info.price
+                    computed_price
                 );
             END LOOP;
         END LOOP;

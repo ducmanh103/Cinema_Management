@@ -50,6 +50,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                     ReleaseDate = m.ReleaseDate,
                     PosterUrl = m.PosterUrl,
                     BannerUrl = m.BannerUrl,
+                    AgeRating = m.AgeRating,
                     Status = m.Status,
                     Genres = m.MovieGenres.Select(mg => mg.Genre.GenreName).ToList()
                 })
@@ -67,6 +68,8 @@ namespace CinemaManagement.Areas.Admin.Controllers
                     .ThenInclude(st => st.Room).ThenInclude(r => r.Theater)
                 .Include(m => m.Showtimes)
                     .ThenInclude(st => st.Tickets).ThenInclude(t => t.Payment)
+                .Include(m => m.Showtimes)
+                    .ThenInclude(st => st.Tickets).ThenInclude(t => t.BookingOrder).ThenInclude(o => o!.Payment)
                 .FirstOrDefaultAsync(m => m.MovieId == id);
 
             if (movie == null) return NotFound();
@@ -80,8 +83,8 @@ namespace CinemaManagement.Areas.Admin.Controllers
 
             ViewBag.TotalTickets = bookedTickets.Count;
             ViewBag.TotalRevenue = bookedTickets
-                .Where(t => t.Payment?.Status == "Completed")
-                .Sum(t => t.Payment?.Amount ?? 0m);
+                .Where(t => t.BookingOrder?.Payment?.Status == "Completed" || t.Payment?.Status == "Completed")
+                .Sum(t => t.UnitPrice > 0 ? t.UnitPrice : (t.Payment?.Amount ?? 0m));
 
             return View(movie);
         }
@@ -157,6 +160,10 @@ namespace CinemaManagement.Areas.Admin.Controllers
             if (string.IsNullOrWhiteSpace(movie.Status))
             {
                 movie.Status = "Now Showing";
+            }
+            if (string.IsNullOrWhiteSpace(movie.AgeRating))
+            {
+                movie.AgeRating = StatusConstants.AgeRating.P;
             }
             movie.TrailerUrl = MovieDisplayHelper.NormalizeYouTubeEmbedUrl(movie.TrailerUrl);
 
@@ -307,6 +314,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 existingMovie.Duration = movie.Duration;
                 existingMovie.Description = movie.Description;
                 existingMovie.ReleaseDate = movie.ReleaseDate;
+                existingMovie.AgeRating = string.IsNullOrWhiteSpace(movie.AgeRating) ? StatusConstants.AgeRating.P : movie.AgeRating;
                 existingMovie.Status = string.IsNullOrWhiteSpace(movie.Status) ? "Now Showing" : movie.Status;
                 existingMovie.TrailerUrl = MovieDisplayHelper.NormalizeYouTubeEmbedUrl(movie.TrailerUrl);
 

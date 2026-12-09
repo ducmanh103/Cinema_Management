@@ -2,6 +2,8 @@ using System.Net;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using CinemaManagement.Data;
+using CinemaManagement.Hubs;
+using CinemaManagement.Models;
 using CinemaManagement.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -342,21 +344,31 @@ try
     builder.Services.AddAuthorization();
 
     // ================================
-    // 7. Services (Dependency Injection)
+    // 7. Services (Dependency Injection) & SignalR & BookingOptions
     // ================================
+    builder.Services.Configure<BookingOptions>(builder.Configuration.GetSection("Booking"));
+    builder.Services.AddSignalR();
+
     builder.Services.AddSingleton<ILoginAttemptService, LoginAttemptService>();
     builder.Services.AddSingleton<TelegramSecurityAlertService>();
     builder.Services.AddSingleton<ISecurityAlertService>(sp => sp.GetRequiredService<TelegramSecurityAlertService>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramSecurityAlertService>());
 
+    builder.Services.AddSingleton<IQrTicketService, QrTicketService>();
+    builder.Services.AddSingleton<ISeatRealtimeNotifier, SeatRealtimeNotifier>();
+    builder.Services.AddSingleton<TicketEmailQueueService>();
+    builder.Services.AddSingleton<ITicketEmailQueue>(sp => sp.GetRequiredService<TicketEmailQueueService>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<TicketEmailQueueService>());
+
     builder.Services.AddScoped<IEmailService, EmailService>();
     builder.Services.AddScoped<IFileStorageService, FileStorageService>();
+    builder.Services.AddScoped<IPricingService, PricingService>();
     builder.Services.AddScoped<IMovieService, MovieService>();
     builder.Services.AddScoped<IShowtimeService, ShowtimeService>();
     builder.Services.AddScoped<ITicketService, TicketService>();
     builder.Services.AddScoped<IVnPayService, VnPayService>();
 
-    // Background service: tự động hủy booking pending quá 15 phút
+    // Background service: tự động hủy đơn giữ ghế pending quá TTL 5 phút (quét mỗi 30 giây)
     builder.Services.AddHostedService<PendingBookingCleanupService>();
 
     // ================================
@@ -426,7 +438,7 @@ try
             "style-src 'self' https://cdn.jsdelivr.net https://cdn.datatables.net https://cdnjs.cloudflare.com https://fonts.googleapis.com 'unsafe-inline'; " +
             "font-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com data:; " +
             "img-src 'self' data: https:; " +
-            "connect-src 'self' https://www.google.com https://cdn.jsdelivr.net; " +
+            "connect-src 'self' ws: wss: https://www.google.com https://cdn.jsdelivr.net; " +
             "frame-src 'self' https://www.google.com https://recaptcha.google.com https://www.youtube.com https://www.youtube-nocookie.com; " +
             "frame-ancestors 'self'; " +
             "form-action 'self' https://sandbox.vnpayment.vn https://accounts.google.com;";
@@ -465,6 +477,8 @@ try
     app.MapControllerRoute(
         name: "default",
         pattern: "{controller=Home}/{action=Index}/{id?}");
+
+    app.MapHub<SeatHub>("/hubs/seats");
 
     // Health Check Endpoints
     app.MapHealthChecks("/health", new HealthCheckOptions

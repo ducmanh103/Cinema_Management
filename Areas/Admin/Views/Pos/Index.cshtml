@@ -1,0 +1,336 @@
+@{
+    ViewData["Title"] = "Bán Vé Tại Quầy (POS)";
+    var theaters = ViewBag.Theaters as List<CinemaManagement.Models.Theater> ?? new List<CinemaManagement.Models.Theater>();
+    int? selectedTheaterId = ViewBag.SelectedTheaterId as int?;
+    DateTime selectedDate = ViewBag.SelectedDate is DateTime d ? d : CinemaManagement.Helpers.VietnamTime.Today;
+    var showtimes = ViewBag.Showtimes as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+}
+
+<style>
+    .pos-seat {
+        width: 40px; height: 34px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.18);
+        background: rgba(255,255,255,0.06); color: #f8fafc; font-size: 0.7rem; font-weight: 700;
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .pos-seat.vip { background: rgba(245,185,66,0.15); border-color: #f5b942; color: #f5b942; }
+    .pos-seat.couple { background: rgba(236,72,153,0.18); border-color: #ec4899; color: #f9a8d4; }
+    .pos-seat.booked { background: rgba(255,255,255,0.02); border-color: rgba(255,255,255,0.05); color: #475569; cursor: not-allowed; opacity: 0.4; }
+    .pos-seat.pending { background: rgba(245,158,11,0.16); border-color: #f59e0b; color: #fbbf24; cursor: not-allowed; }
+    .pos-seat.maint { background: rgba(239,68,68,0.12); border-color: #ef4444; color: #f87171; cursor: not-allowed; }
+    .pos-seat.selected { background: linear-gradient(135deg,#10b981,#059669) !important; border-color: #fff !important; color: #fff !important; }
+    .pos-aisle { width: 22px; height: 34px; display: inline-block; }
+</style>
+
+<div class="adm-card mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h5 class="adm-card-title mb-1"><i class="bi bi-pc-display-horizontal text-success me-2"></i>Quầy Vé POS (Staff / Admin)</h5>
+            <p class="adm-card-sub mb-0">
+                <span class="badge bg-success bg-opacity-25 text-success me-1">POS Mode</span>
+                Được phép bỏ qua luật ghế lẻ để bán vét các ghế đơn còn trống cho khách mua trực tiếp tại quầy.
+            </p>
+        </div>
+    </div>
+
+    <form method="get" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label">Cụm rạp</label>
+            <select name="theaterId" class="form-select">
+                <option value="">-- Tất cả cụm rạp --</option>
+                @foreach (var t in theaters)
+                {
+                    <option value="@t.TheaterId" selected="@(selectedTheaterId == t.TheaterId)">@t.TheaterName</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Ngày chiếu</label>
+            <input type="date" name="date" value="@selectedDate.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary w-100 fw-semibold">Tải Suất Chiếu</button>
+        </div>
+    </form>
+</div>
+
+<div class="row g-4">
+    <!-- Left: Showtime picker & Seat map -->
+    <div class="col-lg-8">
+        <div class="adm-card mb-3">
+            <label class="form-label">Chọn Suất Chiếu</label>
+            <select id="posShowtimeSelect" class="form-select">
+                <option value="">-- Chọn suất chiếu cần bán vé --</option>
+                @foreach (var s in showtimes)
+                {
+                    <option value="@s.ShowtimeId">
+                        @(((DateTime)s.StartTime).ToString("HH:mm")) — @s.MovieTitle (@s.AgeRating) — @s.TheaterName / @s.RoomName [@s.RoomType] (@(((decimal)s.Price).ToString("N0"))đ)
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="adm-card">
+            <div class="text-center mb-3">
+                <div class="mx-auto mb-1" style="max-width:420px;height:6px;border-radius:999px;background:linear-gradient(90deg,transparent,#10b981,#fff,#10b981,transparent);"></div>
+                <div class="small text-white-50 fw-bold" id="posRoomLabel">CHỌN SUẤT CHIẾU ĐỂ HIỂN THỊ SƠ ĐỒ GHẾ</div>
+            </div>
+            <div id="posSeatGrid" class="overflow-x-auto py-2 text-center text-white-50 small">
+                Chưa chọn suất chiếu.
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: POS Checkout Panel -->
+    <div class="col-lg-4">
+        <div class="adm-card">
+            <h6 class="fw-bold text-white mb-3">Xuất Vé Tại Quầy</h6>
+            <div class="mb-2 d-flex justify-content-between small">
+                <span class="text-white-50">Ghế đã chọn:</span>
+                <strong class="text-warning" id="posSeatList">Chưa chọn</strong>
+            </div>
+            <div class="mb-3 d-flex justify-content-between align-items-baseline pb-2 border-bottom border-secondary border-opacity-25">
+                <span class="text-white-50 small">Tổng tiền thu:</span>
+                <strong class="text-success fs-4" id="posTotalPrice">0 ₫</strong>
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">Tên khách hàng (tùy chọn)</label>
+                <input type="text" id="posCustName" class="form-control form-control-sm" placeholder="Khách vãng lai" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Gmail nhận vé QR (tùy chọn)</label>
+                <input type="email" id="posCustEmail" class="form-control form-control-sm" placeholder="khach@gmail.com" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Số điện thoại (tùy chọn)</label>
+                <input type="text" id="posCustPhone" class="form-control form-control-sm" placeholder="09xx..." />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Hình thức thu tiền</label>
+                <select id="posPayMethod" class="form-select form-select-sm">
+                    <option value="Cash">Tiền mặt (Cash)</option>
+                    <option value="CardPos">Quẹt thẻ POS (CardPos)</option>
+                </select>
+            </div>
+
+            <div id="posFeedback" class="alert d-none py-2 px-3 small mb-3"></div>
+
+            <button type="button" id="posSubmitBtn" disabled class="adm-btn-primary w-100 justify-content-center py-2">
+                <i class="bi bi-printer"></i> Xuất Vé &amp; Thu Tiền Ngay
+            </button>
+
+            <div id="posReceiptBox" class="mt-3 p-3 rounded-3 d-none" style="background:rgba(16,185,129,0.08);border:1px dashed #10b981;">
+                <div class="text-center">
+                    <img id="posReceiptQr" src="" alt="QR" style="width:130px;height:130px;background:#fff;padding:6px;border-radius:10px;" />
+                    <div class="fw-bold text-warning mt-2 font-monospace" id="posReceiptCode"></div>
+                    <div class="small text-white-50" id="posReceiptDesc"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+    <script>
+        (function () {
+            var selectEl = document.getElementById('posShowtimeSelect');
+            var gridEl = document.getElementById('posSeatGrid');
+            var roomLabelEl = document.getElementById('posRoomLabel');
+            var seatListEl = document.getElementById('posSeatList');
+            var totalEl = document.getElementById('posTotalPrice');
+            var submitBtn = document.getElementById('posSubmitBtn');
+            var feedbackEl = document.getElementById('posFeedback');
+
+            var currentSeats = [];
+            var selectedIds = new Set();
+            var activeShowtimeId = 0;
+            var signalrConn = null;
+
+            if (window.signalR) {
+                signalrConn = new signalR.HubConnectionBuilder()
+                    .withUrl('/hubs/seats')
+                    .withAutomaticReconnect()
+                    .build();
+
+                signalrConn.on('SeatsUpdated', function (payload) {
+                    if (!payload || payload.showtimeId !== activeShowtimeId) return;
+                    (payload.seatIds || []).forEach(function (id) {
+                        var seatObj = currentSeats.find(function (s) { return s.seatId === id; });
+                        if (seatObj) {
+                            seatObj.seatState = payload.seatState;
+                            seatObj.isBooked = payload.seatState !== 'Available';
+                        }
+                        var btn = gridEl.querySelector('.pos-seat[data-id="' + id + '"]');
+                        if (!btn) return;
+                        btn.classList.remove('booked', 'pending', 'maint');
+                        if (payload.seatState === 'Available') {
+                            if (!seatObj || seatObj.status === 'Active') {
+                                btn.disabled = false;
+                            }
+                        } else if (payload.seatState === 'Pending') {
+                            btn.classList.add('pending');
+                            btn.disabled = true;
+                            selectedIds.delete(id);
+                            btn.classList.remove('selected');
+                        } else if (payload.seatState === 'Booked') {
+                            btn.classList.add('booked');
+                            btn.disabled = true;
+                            selectedIds.delete(id);
+                            btn.classList.remove('selected');
+                        }
+                    });
+                    updateSummary();
+                });
+
+                signalrConn.on('RoomLayoutChanged', function (payload) {
+                    if (payload && payload.showtimeId === activeShowtimeId) {
+                        loadShowtimeSeats(activeShowtimeId);
+                    }
+                });
+
+                signalrConn.start().catch(function () { });
+            }
+
+            function renderGrid(seats) {
+                currentSeats = seats || [];
+                selectedIds.clear();
+                updateSummary();
+
+                if (!currentSeats.length) {
+                    gridEl.innerHTML = '<div class="text-white-50">Phòng chiếu chưa có ghế.</div>';
+                    return;
+                }
+
+                var maxCol = Math.max.apply(null, currentSeats.map(function (s) { return s.colIndex || 1; }));
+                var byRow = new Map();
+                currentSeats.forEach(function (s) {
+                    var r = s.rowIndex || 1;
+                    if (!byRow.has(r)) byRow.set(r, []);
+                    byRow.get(r).push(s);
+                });
+
+                var html = '';
+                Array.from(byRow.keys()).sort(function (a, b) { return a - b; }).forEach(function (r) {
+                    var list = byRow.get(r);
+                    var mapCol = new Map();
+                    list.forEach(function (s) { mapCol.set(s.colIndex, s); });
+                    var rowLbl = list[0].rowLabel || String.fromCharCode(64 + r);
+
+                    html += '<div class="d-flex align-items-center justify-content-center gap-1 mb-1">';
+                    html += '<span class="text-white-50 small fw-bold me-1" style="width:20px;">' + rowLbl + '</span>';
+                    for (var c = 1; c <= maxCol; c++) {
+                        var s = mapCol.get(c);
+                        if (!s) {
+                            html += '<span class="pos-aisle"></span>';
+                            continue;
+                        }
+                        var cls = 'pos-seat';
+                        if (s.seatType === 'VIP') cls += ' vip';
+                        if (s.seatType === 'Couple') cls += ' couple';
+                        var dis = false;
+                        if (s.seatState === 'Maintenance') { cls += ' maint'; dis = true; }
+                        else if (s.seatState === 'Pending') { cls += ' pending'; dis = true; }
+                        else if (s.seatState === 'Booked') { cls += ' booked'; dis = true; }
+
+                        html += '<button type="button" class="' + cls + '" data-id="' + s.seatId + '" data-couple="' + (s.coupleGroupId || '') + '" ' + (dis ? 'disabled' : '') + ' title="' + s.seatNumber + ' - ' + s.price.toLocaleString('vi-VN') + 'đ">' + s.seatNumber + '</button>';
+                    }
+                    html += '</div>';
+                });
+
+                gridEl.innerHTML = html;
+                gridEl.querySelectorAll('.pos-seat:not(:disabled)').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var id = parseInt(btn.dataset.id, 10);
+                        var couple = btn.dataset.couple;
+                        var targets = couple ? Array.from(gridEl.querySelectorAll('.pos-seat[data-couple="' + couple + '"]')) : [btn];
+                        if (targets.some(function (b) { return b.disabled; })) return;
+                        var remove = selectedIds.has(id);
+                        targets.forEach(function (b) {
+                            var tid = parseInt(b.dataset.id, 10);
+                            if (remove) { selectedIds.delete(tid); b.classList.remove('selected'); }
+                            else { selectedIds.add(tid); b.classList.add('selected'); }
+                        });
+                        updateSummary();
+                    });
+                });
+            }
+
+            function updateSummary() {
+                var chosen = currentSeats.filter(function (s) { return selectedIds.has(s.seatId); });
+                seatListEl.textContent = chosen.length ? chosen.map(function (s) { return s.seatNumber; }).join(', ') : 'Chưa chọn';
+                var total = chosen.reduce(function (sum, s) { return sum + s.price; }, 0);
+                totalEl.textContent = total.toLocaleString('vi-VN') + ' ₫';
+                submitBtn.disabled = chosen.length === 0;
+            }
+
+            async function loadShowtimeSeats(sid) {
+                var newSid = parseInt(sid || '0', 10);
+                if (signalrConn && signalrConn.state === signalR.HubConnectionState.Connected) {
+                    if (activeShowtimeId > 0 && activeShowtimeId !== newSid) {
+                        signalrConn.invoke('LeaveShowtime', activeShowtimeId).catch(function () { });
+                    }
+                    if (newSid > 0 && activeShowtimeId !== newSid) {
+                        signalrConn.invoke('JoinShowtime', newSid).catch(function () { });
+                    }
+                }
+                activeShowtimeId = newSid;
+                if (!newSid) return;
+                var res = await fetch('@Url.Action("ShowtimeSeats", "Pos", new { area = "Admin" })?showtimeId=' + newSid);
+                if (!res.ok) return;
+                var data = await res.json();
+                if (data.showtime) {
+                    roomLabelEl.textContent = data.showtime.theaterName + ' • ' + data.showtime.roomName + ' (' + data.showtime.roomType + ')';
+                }
+                renderGrid(data.seats || []);
+            }
+
+            selectEl.addEventListener('change', function () {
+                loadShowtimeSeats(selectEl.value);
+            });
+
+            submitBtn.addEventListener('click', async function () {
+                var sid = parseInt(selectEl.value, 10);
+                if (!sid || selectedIds.size === 0) return;
+
+                submitBtn.disabled = true;
+                var csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                try {
+                    var res = await fetch('/api/PosApi/book', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': csrf
+                        },
+                        body: JSON.stringify({
+                            showtimeId: sid,
+                            seatIds: Array.from(selectedIds),
+                            paymentMethod: document.getElementById('posPayMethod').value,
+                            customerName: document.getElementById('posCustName').value,
+                            customerEmail: document.getElementById('posCustEmail').value,
+                            customerPhone: document.getElementById('posCustPhone').value
+                        })
+                    });
+                    var data = await res.json();
+                    if (res.ok) {
+                        feedbackEl.className = 'alert alert-success py-2 px-3 small mb-3';
+                        feedbackEl.textContent = 'Xuất vé thành công! Mã đơn: ' + data.bookingCode;
+                        document.getElementById('posReceiptBox').classList.remove('d-none');
+                        document.getElementById('posReceiptQr').src = data.qrImageDataUrl;
+                        document.getElementById('posReceiptCode').textContent = data.bookingCode;
+                        document.getElementById('posReceiptDesc').textContent = data.movieTitle + ' • Ghế: ' + (data.seats || []).map(function (s) { return s.seatNumber; }).join(', ');
+                        await loadShowtimeSeats(sid);
+                    } else {
+                        feedbackEl.className = 'alert alert-danger py-2 px-3 small mb-3';
+                        feedbackEl.textContent = data.message || 'Không thể xuất vé.';
+                        submitBtn.disabled = false;
+                    }
+                } catch (e) {
+                    feedbackEl.className = 'alert alert-danger py-2 px-3 small mb-3';
+                    feedbackEl.textContent = 'Lỗi kết nối.';
+                    submitBtn.disabled = false;
+                }
+            });
+        })();
+    </script>
+}

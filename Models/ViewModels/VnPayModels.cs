@@ -33,6 +33,7 @@ namespace CinemaManagement.Models.ViewModels
         public string Name { get; set; } = string.Empty;
 
         public DateTime CreatedDate { get; set; } = CinemaManagement.Helpers.VietnamTime.Now;
+        public DateTime? ExpireDate { get; set; }
     }
 
     /// <summary>

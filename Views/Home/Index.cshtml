@@ -59,8 +59,8 @@
         releaseDate = m.ReleaseDate?.ToString("dd/MM/yyyy") ?? "Đang chiếu",
         posterUrl = string.IsNullOrWhiteSpace(m.PosterUrl) ? "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800" : m.PosterUrl,
         bannerUrl = !string.IsNullOrWhiteSpace(m.BannerUrl) ? m.BannerUrl : (string.IsNullOrWhiteSpace(m.PosterUrl) ? "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1400" : m.PosterUrl),
-        ageBadgeText = MovieDisplayHelper.GetAgeBadgeText(m.Title),
-        ageBadgeClass = MovieDisplayHelper.GetAgeBadgeClass(m.Title),
+        ageBadgeText = MovieDisplayHelper.GetAgeBadgeTextByRating(m.AgeRating, m.Title),
+        ageBadgeClass = MovieDisplayHelper.GetAgeBadgeClassByRating(m.AgeRating, m.Title),
         format = MovieDisplayHelper.GetMovieFormat(m.Title),
         rating = MovieDisplayHelper.GetMovieRating(m.MovieId).ToString("0.0"),
         trailerUrl = MovieDisplayHelper.GetTrailerEmbedUrl(m.Title, m.TrailerUrl),
@@ -104,7 +104,7 @@
                         Phim tâm điểm 1 / @featured.Count
                     </span>
                     <span class="lp-age-chip" id="heroAgeBadge">
-                        @(firstHero != null ? MovieDisplayHelper.GetAgeBadgeText(firstHero.Title) : "P")
+                        @(firstHero != null ? MovieDisplayHelper.GetAgeBadgeTextByRating(firstHero.AgeRating, firstHero.Title) : "P")
                     </span>
                     <span class="lp-format-chip" id="heroFormat">
                         @(firstHero != null ? MovieDisplayHelper.GetMovieFormat(firstHero.Title) : "2D Phụ đề")
@@ -351,8 +351,8 @@
         <div class="lp-movie-grid" id="gridNowShowing">
             @foreach (var m in Model.NowShowing.Take(8))
             {
-                var ageClass = MovieDisplayHelper.GetAgeBadgeClass(m.Title);
-                var ageText = MovieDisplayHelper.GetAgeBadgeText(m.Title);
+                var ageClass = MovieDisplayHelper.GetAgeBadgeClassByRating(m.AgeRating, m.Title);
+                var ageText = MovieDisplayHelper.GetAgeBadgeTextByRating(m.AgeRating, m.Title);
                 var format = MovieDisplayHelper.GetMovieFormat(m.Title);
                 var rating = MovieDisplayHelper.GetMovieRating(m.MovieId).ToString("0.0");
                 var trailer = MovieDisplayHelper.GetTrailerEmbedUrl(m.Title, m.TrailerUrl);
@@ -412,8 +412,8 @@
             {
                 @foreach (var m in Model.ComingSoon.Take(8))
                 {
-                    var ageClass = MovieDisplayHelper.GetAgeBadgeClass(m.Title);
-                    var ageText = MovieDisplayHelper.GetAgeBadgeText(m.Title);
+                    var ageClass = MovieDisplayHelper.GetAgeBadgeClassByRating(m.AgeRating, m.Title);
+                    var ageText = MovieDisplayHelper.GetAgeBadgeTextByRating(m.AgeRating, m.Title);
                     var format = MovieDisplayHelper.GetMovieFormat(m.Title);
                     var trailer = MovieDisplayHelper.GetTrailerEmbedUrl(m.Title, m.TrailerUrl);
                     var genreStr = m.Genres != null ? string.Join("|", m.Genres) : "";

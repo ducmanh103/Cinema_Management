@@ -8,9 +8,9 @@
                    (Context.Request.Headers["Referer"].ToString().Contains("/Admin") || Context.Request.Query["admin"] == "true");
 
     var genres = ViewBag.Genres as IEnumerable<string> ?? Enumerable.Empty<string>();
-    var ageClass = MovieDisplayHelper.GetAgeBadgeClass(Model.Title);
-    var ageText = MovieDisplayHelper.GetAgeBadgeText(Model.Title);
-    var ageDesc = MovieDisplayHelper.GetAgeBadgeDesc(Model.Title);
+    var ageClass = MovieDisplayHelper.GetAgeBadgeClassByRating(Model.AgeRating, Model.Title);
+    var ageText = MovieDisplayHelper.GetAgeBadgeTextByRating(Model.AgeRating, Model.Title);
+    var ageDesc = MovieDisplayHelper.GetAgeBadgeDescByRating(Model.AgeRating, Model.Title);
     var format = MovieDisplayHelper.GetMovieFormat(Model.Title);
     var rating = MovieDisplayHelper.GetMovieRating(Model.MovieId).ToString("0.0");
     var trailerUrl = MovieDisplayHelper.GetTrailerEmbedUrl(Model.Title, Model.TrailerUrl);

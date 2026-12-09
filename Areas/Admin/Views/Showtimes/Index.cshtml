@@ -203,6 +203,11 @@
                         <td>
                             <div class="text-white">@s.TheaterName</div>
                             <span class="badge bg-info bg-opacity-25 text-info mt-1">@s.RoomName</span>
+                            @{
+                                var rtDisplay = CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(s.RoomType);
+                                var rtBg = s.RoomType == "IMAX" ? "bg-danger text-white" : (s.RoomType == "DolbyAtmos" ? "bg-warning text-dark" : (s.RoomType == "3D" ? "bg-primary text-white" : "bg-secondary bg-opacity-25 text-white-50"));
+                            }
+                            <span class="badge @rtBg mt-1 ms-1">@rtDisplay</span>
                         </td>
                         <td>
                             <div class="font-monospace text-warning fw-bold fs-6">@s.StartTime.ToString("HH:mm")</div>
@@ -278,20 +283,27 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label text-secondary small fw-bold text-uppercase">Chọn Phòng Chiếu &amp; Rạp</label>
-                        <select name="roomId" class="form-select" required>
+                        <select name="roomId" id="createRoomId" class="form-select" required>
                             @foreach (var r in rooms)
                             {
-                                <option value="@r.RoomId">@r.RoomName — @(r.Theater?.TheaterName ?? "CinemaHub")</option>
+                                var rtLabel = CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(r.RoomType);
+                                <option value="@r.RoomId">@r.RoomName [@rtLabel] — @(r.Theater?.TheaterName ?? "CinemaHub")</option>
                             }
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label text-secondary small fw-bold text-uppercase">Thời Gian Bắt Đầu</label>
-                        <input type="datetime-local" name="startTime" class="form-control" required />
+                        <input type="datetime-local" name="startTime" id="createStartTime" class="form-control" required />
                     </div>
                     <div class="mb-2">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Giá Vé Tiêu Chuẩn (VNĐ)</label>
-                        <input type="number" name="price" value="90000" min="10000" step="5000" class="form-control" required />
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label text-secondary small fw-bold text-uppercase mb-0">Giá Vé Tiêu Chuẩn (VNĐ)</label>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-warning text-decoration-none" id="createSuggestPriceBtn">
+                                <i class="bi bi-magic me-1"></i>Tính giá theo cụm rạp &amp; IMAX
+                            </button>
+                        </div>
+                        <input type="number" name="price" id="createPrice" value="90000" min="10000" step="5000" class="form-control" required />
+                        <div id="createPriceBreakdown" class="small text-info mt-1"></div>
                     </div>
                 </div>
                 <div class="modal-footer border-top border-light-subtle">
@@ -329,7 +341,8 @@
                         <select name="roomId" id="editRoomId" class="form-select" required>
                             @foreach (var r in rooms)
                             {
-                                <option value="@r.RoomId">@r.RoomName — @(r.Theater?.TheaterName ?? "CinemaHub")</option>
+                                var rtLabel = CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(r.RoomType);
+                                <option value="@r.RoomId">@r.RoomName [@rtLabel] — @(r.Theater?.TheaterName ?? "CinemaHub")</option>
                             }
                         </select>
                     </div>
@@ -338,8 +351,14 @@
                         <input type="datetime-local" name="startTime" id="editStartTime" class="form-control" required />
                     </div>
                     <div class="mb-2">
-                        <label class="form-label text-secondary small fw-bold text-uppercase">Giá Vé Tiêu Chuẩn (VNĐ)</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label text-secondary small fw-bold text-uppercase mb-0">Giá Vé Tiêu Chuẩn (VNĐ)</label>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-warning text-decoration-none" id="editSuggestPriceBtn">
+                                <i class="bi bi-magic me-1"></i>Gợi ý giá chuẩn
+                            </button>
+                        </div>
                         <input type="number" name="price" id="editPrice" min="10000" step="5000" class="form-control" required />
+                        <div id="editPriceBreakdown" class="small text-info mt-1"></div>
                     </div>
                 </div>
                 <div class="modal-footer border-top border-light-subtle">
@@ -379,6 +398,31 @@
 
             var editModal = new bootstrap.Modal(document.getElementById('editShowtimeModal'));
 
+            function fetchSuggestedPrice(roomId, startTime, priceSelector, breakdownSelector) {
+                if (!roomId) return;
+                var url = '@Url.Action("SuggestPrice", "Showtimes", new { area = "Admin" })' + '?roomId=' + encodeURIComponent(roomId);
+                if (startTime) url += '&startTime=' + encodeURIComponent(startTime);
+                $.getJSON(url, function (res) {
+                    if (res && res.basePrice) {
+                        $(priceSelector).val(res.basePrice);
+                        $(breakdownSelector).text(res.breakdownLabel || '');
+                    }
+                });
+            }
+
+            $('#createRoomId, #createStartTime').on('change', function () {
+                fetchSuggestedPrice($('#createRoomId').val(), $('#createStartTime').val(), '#createPrice', '#createPriceBreakdown');
+            });
+            $('#createSuggestPriceBtn').on('click', function () {
+                fetchSuggestedPrice($('#createRoomId').val(), $('#createStartTime').val(), '#createPrice', '#createPriceBreakdown');
+            });
+            $('#createShowtimeModal').on('shown.bs.modal', function () {
+                fetchSuggestedPrice($('#createRoomId').val(), $('#createStartTime').val(), '#createPrice', '#createPriceBreakdown');
+            });
+            $('#editSuggestPriceBtn').on('click', function () {
+                fetchSuggestedPrice($('#editRoomId').val(), $('#editStartTime').val(), '#editPrice', '#editPriceBreakdown');
+            });
+
             $(document).on('click', '.js-edit-showtime', function () {
                 var btn = $(this);
                 $('#editShowtimeId').val(btn.data('id'));
@@ -386,6 +430,7 @@
                 $('#editRoomId').val(btn.data('room'));
                 $('#editStartTime').val(btn.data('time'));
                 $('#editPrice').val(btn.data('price'));
+                $('#editPriceBreakdown').text('');
                 editModal.show();
             });
 

@@ -2,9 +2,11 @@ using CinemaManagement.Data;
 using CinemaManagement.Helpers;
 using CinemaManagement.Models;
 using CinemaManagement.Models.ViewModels;
+using CinemaManagement.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
 
 namespace CinemaManagement.Areas.Admin.Controllers
@@ -14,8 +16,18 @@ namespace CinemaManagement.Areas.Admin.Controllers
     public class ShowtimesController : Controller
     {
         private readonly CinemaDbContext _context;
+        private readonly IPricingService _pricingService;
+        private readonly BookingOptions _bookingOptions;
 
-        public ShowtimesController(CinemaDbContext context) => _context = context;
+        public ShowtimesController(
+            CinemaDbContext context,
+            IPricingService pricingService,
+            IOptions<BookingOptions> bookingOptions)
+        {
+            _context = context;
+            _pricingService = pricingService;
+            _bookingOptions = bookingOptions.Value;
+        }
 
         // GET: /Admin/Showtimes
         public async Task<IActionResult> Index(int? movieId, int? theaterId, string? dateFilter, string? search)
@@ -43,7 +55,8 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 var term = search.Trim().ToLower();
                 query = query.Where(s => s.Movie.Title.ToLower().Contains(term)
                                       || s.Room.RoomName.ToLower().Contains(term)
-                                      || s.Room.Theater.TheaterName.ToLower().Contains(term));
+                                      || s.Room.Theater.TheaterName.ToLower().Contains(term)
+                                      || s.Room.RoomType.ToLower().Contains(term));
             }
 
             var todayStart = nowVn.Date;
@@ -74,7 +87,6 @@ namespace CinemaManagement.Areas.Admin.Controllers
                     break;
             }
 
-            // Sắp xếp tối ưu: nếu xem sắp chiếu hoặc hôm nay thì suất chiếu gần nhất ở trên
             if (dateFilter == "today" || dateFilter == "tomorrow" || dateFilter == "next7days" || dateFilter == "upcoming")
             {
                 query = query.OrderBy(s => s.StartTime);
@@ -93,9 +105,14 @@ namespace CinemaManagement.Areas.Admin.Controllers
                     MovieId = s.MovieId,
                     MovieTitle = s.Movie.Title,
                     MovieDuration = s.Movie.Duration,
+                    MovieAgeRating = s.Movie.AgeRating,
                     RoomId = s.RoomId,
                     RoomName = s.Room.RoomName,
-                    TheaterName = s.Room.Theater.TheaterName
+                    RoomType = s.Room.RoomType,
+                    RoomPriceSurcharge = s.Room.PriceSurcharge,
+                    TheaterId = s.Room.TheaterId,
+                    TheaterName = s.Room.Theater.TheaterName,
+                    TheaterTier = s.Room.Theater.Tier
                 })
                 .ToListAsync();
 
@@ -107,12 +124,14 @@ namespace CinemaManagement.Areas.Admin.Controllers
 
             ViewBag.Theaters = await _context.Theaters
                 .AsNoTracking()
+                .Where(t => t.IsActive)
                 .OrderBy(t => t.TheaterName)
                 .ToListAsync();
 
             ViewBag.Rooms = await _context.Rooms
                 .AsNoTracking()
                 .Include(r => r.Theater)
+                .Where(r => r.IsActive && r.Theater.IsActive)
                 .OrderBy(r => r.Theater.TheaterName).ThenBy(r => r.RoomName)
                 .ToListAsync();
 
@@ -121,11 +140,27 @@ namespace CinemaManagement.Areas.Admin.Controllers
             ViewBag.SelectedDateFilter = dateFilter ?? "all";
             ViewBag.SearchTerm = search;
 
-            // Thống kê nhanh thanh công cụ
             ViewBag.TotalUpcoming = await _context.Showtimes.AsNoTracking().CountAsync(s => s.StartTime >= nowVn);
             ViewBag.TotalToday = await _context.Showtimes.AsNoTracking().CountAsync(s => s.StartTime >= todayStart && s.StartTime <= todayEnd);
 
             return View(showtimes);
+        }
+
+        // GET: /Admin/Showtimes/SuggestPrice?roomId=1&startTime=2026-12-12T19:00
+        [HttpGet]
+        public async Task<IActionResult> SuggestPrice(int roomId, DateTime? startTime)
+        {
+            if (roomId <= 0) return BadRequest();
+            var targetTime = startTime ?? VietnamTime.Now;
+            try
+            {
+                var quote = await _pricingService.CalculateShowtimeBasePriceAsync(roomId, targetTime);
+                return Json(quote);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
 
         // POST: /Admin/Showtimes/CreateShowtime
@@ -134,28 +169,35 @@ namespace CinemaManagement.Areas.Admin.Controllers
         public async Task<IActionResult> CreateShowtime(int movieId, int roomId,
             DateTime startTime, decimal price)
         {
-            if (movieId <= 0 || roomId <= 0 || price <= 0)
+            if (movieId <= 0 || roomId <= 0)
             {
                 TempData["Error"] = "Vui lòng điền đầy đủ thông tin suất chiếu.";
                 return RedirectToAction(nameof(Index));
             }
 
+            if (price <= 0)
+            {
+                var quote = await _pricingService.CalculateShowtimeBasePriceAsync(roomId, startTime);
+                price = quote.BasePrice;
+            }
+
             var movieForDuration = await _context.Movies.FindAsync(movieId);
             if (movieForDuration != null)
             {
-                var endTime = startTime.AddMinutes(movieForDuration.Duration);
-                var windowStart = startTime.AddHours(-6);
+                int buffer = Math.Max(0, _bookingOptions.ShowtimeCleaningBufferMinutes);
+                var endTimeWithBuffer = startTime.AddMinutes(movieForDuration.Duration + buffer);
+                var windowStart = startTime.AddHours(-8);
                 var candidates = await _context.Showtimes
                     .AsNoTracking()
-                    .Where(s => s.RoomId == roomId && s.StartTime >= windowStart && s.StartTime < endTime)
+                    .Where(s => s.RoomId == roomId && s.StartTime >= windowStart && s.StartTime < endTimeWithBuffer)
                     .Select(s => new { s.StartTime, Duration = s.Movie.Duration })
                     .ToListAsync();
 
                 bool overlapping = candidates.Any(s =>
-                    s.StartTime < endTime && startTime < s.StartTime.AddMinutes(s.Duration));
+                    s.StartTime < endTimeWithBuffer && startTime < s.StartTime.AddMinutes(s.Duration + buffer));
                 if (overlapping)
                 {
-                    TempData["Error"] = "Phòng chiếu đã có suất chiếu trùng thời gian.";
+                    TempData["Error"] = $"Phòng chiếu bị trùng lịch hoặc chưa đủ thời gian dọn phòng ({buffer} phút) giữa các suất.";
                     return RedirectToAction(nameof(Index));
                 }
             }
@@ -170,7 +212,6 @@ namespace CinemaManagement.Areas.Admin.Controllers
 
             _context.Showtimes.Add(showtime);
 
-            // Ghi Audit Log vào cơ sở dữ liệu
             _context.AuditLogs.Add(new AuditLog
             {
                 TimestampUtc = DateTime.UtcNow,
@@ -184,7 +225,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
             });
 
             await _context.SaveChangesAsync();
-            TempData["Success"] = "Đã thêm suất chiếu mới thành công.";
+            TempData["Success"] = $"Đã thêm suất chiếu mới thành công (Giá cơ sở: {price:N0}₫).";
             return RedirectToAction(nameof(Index));
         }
 
@@ -219,30 +260,49 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
+            var nowVn = VietnamTime.Now;
+            bool hasActiveTickets = await _context.Tickets.AnyAsync(t => t.ShowtimeId == showtimeId
+                && (t.Status == StatusConstants.Ticket.Booked
+                    || (t.Status == StatusConstants.Ticket.Pending && (t.HeldUntil == null || t.HeldUntil > nowVn))));
+
+            if (hasActiveTickets && showtime.RoomId != roomId)
+            {
+                TempData["Error"] = "Không thể đổi phòng chiếu khi suất chiếu đã có vé đặt hoặc đang có khách giữ ghế.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (price <= 0)
+            {
+                var quote = await _pricingService.CalculateShowtimeBasePriceAsync(roomId, startTime);
+                price = quote.BasePrice;
+            }
+
             var movieForDuration = await _context.Movies.FindAsync(movieId);
             if (movieForDuration != null)
             {
-                var endTime = startTime.AddMinutes(movieForDuration.Duration);
-                var windowStart = startTime.AddHours(-6);
+                int buffer = Math.Max(0, _bookingOptions.ShowtimeCleaningBufferMinutes);
+                var endTimeWithBuffer = startTime.AddMinutes(movieForDuration.Duration + buffer);
+                var windowStart = startTime.AddHours(-8);
                 var candidates = await _context.Showtimes
                     .AsNoTracking()
                     .Where(s => s.RoomId == roomId
                         && s.ShowtimeId != showtimeId
                         && s.StartTime >= windowStart
-                        && s.StartTime < endTime)
+                        && s.StartTime < endTimeWithBuffer)
                     .Select(s => new { s.StartTime, Duration = s.Movie.Duration })
                     .ToListAsync();
 
                 bool overlapping = candidates.Any(s =>
-                    s.StartTime < endTime && startTime < s.StartTime.AddMinutes(s.Duration));
+                    s.StartTime < endTimeWithBuffer && startTime < s.StartTime.AddMinutes(s.Duration + buffer));
                 if (overlapping)
                 {
-                    TempData["Error"] = "Phòng chiếu đã có suất chiếu trùng thời gian.";
+                    TempData["Error"] = $"Phòng chiếu bị trùng lịch hoặc chưa đủ thời gian dọn phòng ({buffer} phút) giữa các suất.";
                     return RedirectToAction(nameof(Index));
                 }
             }
 
             var oldTime = showtime.StartTime;
+            var oldPrice = showtime.Price;
             showtime.MovieId = movieId;
             showtime.RoomId = roomId;
             showtime.StartTime = startTime;
@@ -256,7 +316,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 Action = "EDIT_SHOWTIME",
                 EntityName = "Showtime",
                 EntityId = showtimeId.ToString(),
-                Details = $"Cập nhật suất chiếu #{showtimeId}: Giờ cũ={oldTime:dd/MM/yyyy HH:mm} -> Giờ mới={startTime:dd/MM/yyyy HH:mm}, giá={price:N0}đ",
+                Details = $"Cập nhật suất chiếu #{showtimeId}: Giờ cũ={oldTime:dd/MM/yyyy HH:mm} -> Giờ mới={startTime:dd/MM/yyyy HH:mm}, giá {oldPrice:N0}đ -> {price:N0}đ",
                 IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
                 Path = "/Admin/Showtimes/EditShowtime"
             });
@@ -280,10 +340,13 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            var hasBookedTickets = await _context.Tickets.AnyAsync(t => t.ShowtimeId == id && t.Status == "Booked");
-            if (hasBookedTickets)
+            var nowVn = VietnamTime.Now;
+            var hasActiveTickets = await _context.Tickets.AnyAsync(t => t.ShowtimeId == id
+                && (t.Status == StatusConstants.Ticket.Booked
+                    || (t.Status == StatusConstants.Ticket.Pending && (t.HeldUntil == null || t.HeldUntil > nowVn))));
+            if (hasActiveTickets)
             {
-                TempData["Error"] = "Không thể xoá suất chiếu có vé đã đặt.";
+                TempData["Error"] = "Không thể xoá suất chiếu đang có vé đã đặt hoặc khách đang giữ chỗ.";
                 return RedirectToAction(nameof(Index));
             }
 

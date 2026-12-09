@@ -91,8 +91,11 @@ namespace CinemaManagement.Controllers
                         TheaterId = t.TheaterId,
                         TheaterName = t.TheaterName,
                         Address = t.Address,
-                        RoomCount = t.Rooms.Count(),
-                        SeatCount = t.Rooms.Sum(r => (int?)r.SeatCount) ?? 0,
+                        City = t.City,
+                        Tier = t.Tier,
+                        BasePrice = t.BasePrice,
+                        RoomCount = t.Rooms.Count(r => r.IsActive),
+                        SeatCount = t.Rooms.Where(r => r.IsActive).Sum(r => (int?)r.SeatCount) ?? 0,
                         ShowtimesToday = t.Rooms
                             .SelectMany(r => r.Showtimes)
                             .Count(s => s.StartTime >= today && s.StartTime < tomorrow),
@@ -127,8 +130,11 @@ namespace CinemaManagement.Controllers
                         MovieTitle = s.Movie.Title,
                         MoviePosterUrl = s.Movie.PosterUrl,
                         MovieDuration = s.Movie.Duration,
+                        MovieAgeRating = s.Movie.AgeRating,
                         RoomId = s.RoomId,
                         RoomName = s.Room.RoomName,
+                        RoomType = s.Room.RoomType,
+                        RoomPriceSurcharge = s.Room.PriceSurcharge,
                         TheaterId = s.Room.TheaterId,
                         TheaterName = s.Room.Theater.TheaterName,
                         AvailableSeats = s.Room.SeatCount

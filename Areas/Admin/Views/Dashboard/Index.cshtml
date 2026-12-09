@@ -106,8 +106,9 @@
                         <td class="text-end">
                             <button type="button"
                                     class="btn btn-sm btn-outline-danger rounded-3 js-delete-ticket"
-                                    data-id="@t.TicketId">
-                                <i class="bi bi-trash3"></i>
+                                    data-id="@t.TicketId"
+                                    title="Hủy vé có AuditLog">
+                                <i class="bi bi-x-circle"></i>
                             </button>
                         </td>
                     </tr>
@@ -131,7 +132,7 @@
 
             $(document).on('click', '.js-delete-ticket', function () {
                 var id = $(this).data('id');
-                if (!confirm('Bạn có chắc chắn muốn xóa vé #' + id + ' không?')) return;
+                if (!confirm('Bạn có chắc chắn muốn hủy vé #' + id + ' không? (Thao tác sẽ được ghi AuditLog)')) return;
                 var token = $('#delete-ticket-form input[name="__RequestVerificationToken"]').val();
 
                 $.post('@Url.Action("DeleteTicket", "Dashboard", new { area = "Admin" })', {
@@ -139,9 +140,9 @@
                     __RequestVerificationToken: token
                 }, function (res) {
                     if (res && res.success) {
-                        $('#ticket-row-' + id).fadeOut(250, function () { $(this).remove(); });
+                        window.location.reload();
                     } else {
-                        alert(res.message || 'Không thể xóa vé.');
+                        alert((res && res.message) || 'Không thể hủy vé.');
                     }
                 });
             });

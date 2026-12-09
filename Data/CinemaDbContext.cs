@@ -24,6 +24,8 @@ namespace CinemaManagement.Data
         public DbSet<Genre> Genres { get; set; }
         public DbSet<MovieGenre> MovieGenres { get; set; }
         public DbSet<Showtime> Showtimes { get; set; }
+        public DbSet<PricingRule> PricingRules { get; set; }
+        public DbSet<BookingOrder> BookingOrders { get; set; }
         public DbSet<Ticket> Tickets { get; set; }
         public DbSet<Payment> Payments { get; set; }
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
@@ -117,6 +119,23 @@ namespace CinemaManagement.Data
                 .HasForeignKey(s => s.RoomId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            modelBuilder.Entity<Seat>()
+                .HasIndex(s => new { s.RoomId, s.SeatNumber })
+                .IsUnique()
+                .HasDatabaseName("UQ_Seats_Room_SeatNumber");
+
+            modelBuilder.Entity<Seat>()
+                .HasIndex(s => new { s.RoomId, s.RowIndex, s.ColIndex })
+                .IsUnique()
+                .HasDatabaseName("UQ_Seats_Room_Coords");
+
+            // ==================== PricingRule → Theater (N-1 nullable) ====================
+            modelBuilder.Entity<PricingRule>()
+                .HasOne(pr => pr.Theater)
+                .WithMany(t => t.PricingRules)
+                .HasForeignKey(pr => pr.TheaterId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             // ==================== Showtime → Movie (N-1) ====================
             modelBuilder.Entity<Showtime>()
                 .HasOne(st => st.Movie)
@@ -131,21 +150,75 @@ namespace CinemaManagement.Data
                 .HasForeignKey(st => st.RoomId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // ==================== Ticket → Showtime (N-1) ====================
+            // ==================== BookingOrder ====================
+            var encryptedConverter = new EncryptedStringConverter();
+
+            modelBuilder.Entity<BookingOrder>(entity =>
+            {
+                entity.HasIndex(o => o.BookingCode)
+                    .IsUnique()
+                    .HasDatabaseName("UQ_BookingOrders_Code");
+
+                entity.HasIndex(o => o.UserId)
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Pending' AND \"BookingChannel\" = 'Online'")
+                    .HasDatabaseName("UQ_BookingOrders_User_Pending");
+
+                entity.HasIndex(o => new { o.Status, o.HeldUntil })
+                    .HasDatabaseName("IX_BookingOrders_Status_HeldUntil");
+
+                entity.Property(o => o.CustomerName)
+                    .HasMaxLength(500)
+                    .HasConversion(encryptedConverter);
+
+                entity.Property(o => o.CustomerEmail)
+                    .HasMaxLength(500)
+                    .HasConversion(encryptedConverter);
+
+                entity.Property(o => o.TotalAmount)
+                    .HasColumnType("decimal(18,2)");
+
+                entity.HasOne(o => o.User)
+                    .WithMany()
+                    .HasForeignKey(o => o.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(o => o.SoldByStaff)
+                    .WithMany()
+                    .HasForeignKey(o => o.SoldByStaffId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasOne(o => o.Showtime)
+                    .WithMany()
+                    .HasForeignKey(o => o.ShowtimeId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ==================== Ticket → BookingOrder / Showtime / Seat / User ====================
+            modelBuilder.Entity<Ticket>()
+                .HasOne(t => t.BookingOrder)
+                .WithMany(o => o.Tickets)
+                .HasForeignKey(t => t.BookingOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Ticket>()
+                .HasOne(t => t.CheckedInByUser)
+                .WithMany()
+                .HasForeignKey(t => t.CheckedInByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             modelBuilder.Entity<Ticket>()
                 .HasOne(t => t.Showtime)
                 .WithMany(st => st.Tickets)
                 .HasForeignKey(t => t.ShowtimeId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // ==================== Ticket → Seat (N-1) ====================
             modelBuilder.Entity<Ticket>()
                 .HasOne(t => t.Seat)
                 .WithMany(s => s.Tickets)
                 .HasForeignKey(t => t.SeatId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // ==================== Ticket → User (N-1) ====================
             modelBuilder.Entity<Ticket>()
                 .HasOne(t => t.User)
                 .WithMany(u => u.Tickets)
@@ -159,16 +232,26 @@ namespace CinemaManagement.Data
                 .HasFilter("\"Status\" IN ('Booked', 'Pending')")
                 .HasDatabaseName("UQ_Ticket_Showtime_Seat");
 
-            // ==================== Payment → Ticket (1-1) ====================
+            // ==================== Payment → Ticket (legacy 1-1) & BookingOrder (1-1) ====================
             modelBuilder.Entity<Payment>()
                 .HasOne(p => p.Ticket)
                 .WithOne(t => t.Payment)
                 .HasForeignKey<Payment>(p => p.TicketId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // ==================== Performance & Security Indexes ====================
-            var encryptedConverter = new EncryptedStringConverter();
+            modelBuilder.Entity<Payment>()
+                .HasOne(p => p.BookingOrder)
+                .WithOne(o => o.Payment)
+                .HasForeignKey<Payment>(p => p.BookingOrderId)
+                .OnDelete(DeleteBehavior.Cascade);
 
+            modelBuilder.Entity<Payment>()
+                .HasIndex(p => p.BookingOrderId)
+                .IsUnique()
+                .HasFilter("\"BookingOrderId\" IS NOT NULL")
+                .HasDatabaseName("UQ_Payments_BookingOrderId");
+
+            // ==================== Performance & Security Indexes ====================
             modelBuilder.Entity<User>(entity =>
             {
                 entity.ToTable(tb => tb.HasCheckConstraint(
@@ -214,8 +297,24 @@ namespace CinemaManagement.Data
                 .HasDatabaseName("IX_Ticket_UserId_BookingTime");
 
             // ==================== Decimal precision ====================
+            modelBuilder.Entity<Theater>()
+                .Property(t => t.BasePrice)
+                .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<Room>()
+                .Property(r => r.PriceSurcharge)
+                .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<PricingRule>()
+                .Property(pr => pr.AdjustmentAmount)
+                .HasColumnType("decimal(18,2)");
+
             modelBuilder.Entity<Showtime>()
                 .Property(s => s.Price)
+                .HasColumnType("decimal(18,2)");
+
+            modelBuilder.Entity<Ticket>()
+                .Property(t => t.UnitPrice)
                 .HasColumnType("decimal(18,2)");
 
             modelBuilder.Entity<Payment>()
