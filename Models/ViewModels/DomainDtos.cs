@@ -131,11 +131,28 @@ namespace CinemaManagement.Models.ViewModels
         public string PaymentMethod { get; set; } = "Cash";
     }
 
+    public class OrderComboInputDto
+    {
+        public int ComboItemId { get; set; }
+        public int Quantity { get; set; }
+    }
+
+    public class OrderComboSummaryDto
+    {
+        public int ComboItemId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal LineTotal => UnitPrice * Quantity;
+    }
+
     public class CheckoutOrderDto
     {
         public int ShowtimeId { get; set; }
         public List<int> SeatIds { get; set; } = new();
         public string? SeatIdsCsv { get; set; }
+        public List<OrderComboInputDto> Combos { get; set; } = new();
+        public string? CombosJson { get; set; }
         public string PaymentMethod { get; set; } = "VnPay";
         public bool AgeConfirmed { get; set; } = true;
         public string? CustomerEmail { get; set; }
@@ -156,12 +173,48 @@ namespace CinemaManagement.Models.ViewModels
             }
             return ids.Distinct().ToList();
         }
+
+        public List<OrderComboInputDto> ResolveCombos()
+        {
+            var merged = new Dictionary<int, int>();
+            if (Combos != null)
+            {
+                foreach (var c in Combos.Where(x => x != null && x.ComboItemId > 0 && x.Quantity > 0))
+                {
+                    merged[c.ComboItemId] = Math.Clamp(merged.GetValueOrDefault(c.ComboItemId) + c.Quantity, 1, 10);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(CombosJson))
+            {
+                try
+                {
+                    var parsed = System.Text.Json.JsonSerializer.Deserialize<List<OrderComboInputDto>>(
+                        CombosJson,
+                        new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (parsed != null)
+                    {
+                        foreach (var c in parsed.Where(x => x != null && x.ComboItemId > 0 && x.Quantity > 0))
+                        {
+                            merged[c.ComboItemId] = Math.Clamp(merged.GetValueOrDefault(c.ComboItemId) + c.Quantity, 1, 10);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Bỏ qua JSON không hợp lệ thay vì làm crash Checkout
+                }
+            }
+
+            return merged.Select(kv => new OrderComboInputDto { ComboItemId = kv.Key, Quantity = kv.Value }).ToList();
+        }
     }
 
     public class PosBookDto
     {
         public int ShowtimeId { get; set; }
         public List<int> SeatIds { get; set; } = new();
+        public List<OrderComboInputDto> Combos { get; set; } = new();
         public string PaymentMethod { get; set; } = "Cash"; // Cash, CardPos
         public string? CustomerName { get; set; }
         public string? CustomerEmail { get; set; }
@@ -184,6 +237,7 @@ namespace CinemaManagement.Models.ViewModels
         public string BookingChannel { get; set; } = "Online";
         public string? CustomerName { get; set; }
         public string? CustomerEmail { get; set; }
+        public decimal ComboAmount { get; set; }
         public decimal TotalAmount { get; set; }
         public string Status { get; set; } = string.Empty;
         public string PaymentMethod { get; set; } = string.Empty;
@@ -194,6 +248,7 @@ namespace CinemaManagement.Models.ViewModels
         public int RemainingSeconds { get; set; }
         public bool TicketEmailSent { get; set; }
         public List<OrderSeatItemDto> Seats { get; set; } = new();
+        public List<OrderComboSummaryDto> Combos { get; set; } = new();
     }
 
     public class OrderSeatItemDto
@@ -241,6 +296,7 @@ namespace CinemaManagement.Models.ViewModels
         public string RoomType { get; set; } = "Standard2D";
         public DateTime StartTime { get; set; }
         public List<string> SeatLabels { get; set; } = new();
+        public List<OrderComboSummaryDto> Combos { get; set; } = new();
         public decimal TotalAmount { get; set; }
         public string PaymentMethod { get; set; } = "VnPay";
         public byte[] QrPngBytes { get; set; } = Array.Empty<byte>();

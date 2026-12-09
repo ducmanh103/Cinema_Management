@@ -193,13 +193,18 @@ namespace CinemaManagement.Controllers
 
             var theaters = await _context.Theaters
                 .AsNoTracking()
+                .Where(t => t.IsActive)
                 .Select(t => new
                 {
                     t.TheaterId,
                     t.TheaterName,
                     t.Address,
-                    RoomCount  = t.Rooms.Count(),
-                    SeatCount  = t.Rooms.Sum(r => (int?)r.SeatCount) ?? 0,
+                    t.City,
+                    t.Tier,
+                    t.BasePrice,
+                    RoomTypes = t.Rooms.Where(r => r.IsActive).Select(r => r.RoomType).Distinct().ToList(),
+                    RoomCount  = t.Rooms.Count(r => r.IsActive),
+                    SeatCount  = t.Rooms.Where(r => r.IsActive).Sum(r => (int?)r.SeatCount) ?? 0,
                     // Suất chiếu hôm nay
                     ShowtimesToday = t.Rooms
                         .SelectMany(r => r.Showtimes)

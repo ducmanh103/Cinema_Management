@@ -296,6 +296,9 @@ namespace CinemaManagement.Services
             var safeAddress = WebUtility.HtmlEncode(dto.TheaterAddress ?? "");
             var safeRoom = WebUtility.HtmlEncode($"{dto.RoomName} • {StatusConstants.RoomType.GetDisplayName(dto.RoomType)}");
             var safeSeats = WebUtility.HtmlEncode(string.Join(", ", dto.SeatLabels));
+            var safeCombos = dto.Combos != null && dto.Combos.Count > 0
+                ? WebUtility.HtmlEncode(string.Join(", ", dto.Combos.Select(c => $"{c.Name} x{c.Quantity}")))
+                : "";
             var safeCode = WebUtility.HtmlEncode(dto.BookingCode);
             var safeAge = WebUtility.HtmlEncode(dto.AgeRating);
             var safeMethod = WebUtility.HtmlEncode(dto.PaymentMethod);
@@ -327,6 +330,7 @@ namespace CinemaManagement.Services
         <tr><td style='padding:8px 0;color:#8b949e;'>Phòng chiếu:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#38bdf8;'>{safeRoom}</td></tr>
         <tr><td style='padding:8px 0;color:#8b949e;'>Suất chiếu:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#ffffff;'>{WebUtility.HtmlEncode(timeStr)}</td></tr>
         <tr><td style='padding:8px 0;color:#8b949e;'>Số ghế:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#f5b942;'>{safeSeats}</td></tr>
+        {(string.IsNullOrEmpty(safeCombos) ? "" : $"<tr><td style='padding:8px 0;color:#8b949e;'>Bắp &amp; Nước:</td><td style='padding:8px 0;text-align:right;font-weight:700;color:#38bdf8;'>{safeCombos}</td></tr>")}
         <tr><td style='padding:8px 0;color:#8b949e;'>Thanh toán ({safeMethod}):</td><td style='padding:8px 0;text-align:right;font-weight:800;color:#34d399;font-size:16px;'>{dto.TotalAmount:N0} ₫</td></tr>
     </table>
 

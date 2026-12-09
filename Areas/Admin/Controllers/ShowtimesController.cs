@@ -229,6 +229,105 @@ namespace CinemaManagement.Areas.Admin.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        // POST: /Admin/Showtimes/BulkCreateShowtimes
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BulkCreateShowtimes(int movieId, int roomId, DateTime fromDate, DateTime toDate, string timeSlotsCsv)
+        {
+            if (movieId <= 0 || roomId <= 0 || string.IsNullOrWhiteSpace(timeSlotsCsv))
+            {
+                TempData["Error"] = "Vui lòng chọn đầy đủ phim, phòng chiếu và các khung giờ.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var startDay = fromDate.Date;
+            var endDay = toDate.Date;
+            if (endDay < startDay || (endDay - startDay).TotalDays > 31)
+            {
+                TempData["Error"] = "Khoảng ngày tạo lịch hàng loạt tối đa 31 ngày và ngày kết thúc >= ngày bắt đầu.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var movie = await _context.Movies.FindAsync(movieId);
+            if (movie == null)
+            {
+                TempData["Error"] = "Phim không tồn tại.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var timeSlots = new List<TimeSpan>();
+            foreach (var raw in timeSlotsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (TimeSpan.TryParse(raw, out var ts) && ts >= TimeSpan.Zero && ts < TimeSpan.FromDays(1))
+                    timeSlots.Add(ts);
+            }
+            timeSlots = timeSlots.Distinct().OrderBy(t => t).ToList();
+            if (timeSlots.Count == 0)
+            {
+                TempData["Error"] = "Không tìm thấy khung giờ hợp lệ (VD: 09:30, 12:30, 15:30, 18:30, 21:15).";
+                return RedirectToAction(nameof(Index));
+            }
+
+            int buffer = Math.Max(0, _bookingOptions.ShowtimeCleaningBufferMinutes);
+            var existingSlots = await _context.Showtimes
+                .AsNoTracking()
+                .Where(s => s.RoomId == roomId && s.StartTime >= startDay.AddDays(-1) && s.StartTime < endDay.AddDays(2))
+                .Select(s => new { s.StartTime, Duration = s.Movie.Duration })
+                .ToListAsync();
+
+            var occupiedWindows = existingSlots
+                .Select(s => (Start: s.StartTime, End: s.StartTime.AddMinutes(s.Duration + buffer)))
+                .ToList();
+
+            int createdCount = 0;
+            int skippedCount = 0;
+            for (var d = startDay; d <= endDay; d = d.AddDays(1))
+            {
+                foreach (var ts in timeSlots)
+                {
+                    var slotStart = DateTime.SpecifyKind(d.Add(ts), DateTimeKind.Unspecified);
+                    var slotEnd = slotStart.AddMinutes(movie.Duration + buffer);
+
+                    bool conflict = occupiedWindows.Any(w => w.Start < slotEnd && slotStart < w.End);
+                    if (conflict)
+                    {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    var quote = await _pricingService.CalculateShowtimeBasePriceAsync(roomId, slotStart);
+                    _context.Showtimes.Add(new Showtime
+                    {
+                        MovieId = movieId,
+                        RoomId = roomId,
+                        StartTime = slotStart,
+                        Price = quote.BasePrice
+                    });
+                    occupiedWindows.Add((slotStart, slotEnd));
+                    createdCount++;
+                }
+            }
+
+            if (createdCount > 0)
+            {
+                _context.AuditLogs.Add(new AuditLog
+                {
+                    TimestampUtc = DateTime.UtcNow,
+                    ActorUsername = User.Identity?.Name,
+                    ActorRole = User.FindFirst(ClaimTypes.Role)?.Value,
+                    Action = "BULK_CREATE_SHOWTIMES",
+                    EntityName = "Showtime",
+                    Details = $"Tạo hàng loạt {createdCount} suất (bỏ qua {skippedCount} suất trùng lịch) cho phim '{movie.Title}', phòng ID={roomId}, từ {startDay:dd/MM} đến {endDay:dd/MM/yyyy}",
+                    IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    Path = "/Admin/Showtimes/BulkCreateShowtimes"
+                });
+                await _context.SaveChangesAsync();
+            }
+
+            TempData["Success"] = $"Đã tạo {createdCount} suất chiếu tự động tính giá (bỏ qua {skippedCount} khung giờ bị trùng/chưa đủ buffer {buffer} phút).";
+            return RedirectToAction(nameof(Index));
+        }
+
         // GET: /Admin/Showtimes/GetShowtime/5 (AJAX)
         [HttpGet]
         public async Task<IActionResult> GetShowtime(int id)

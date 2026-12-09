@@ -39,6 +39,7 @@ namespace CinemaManagement.Services
         Task<List<TicketDto>> GetUserTicketsAsync(int userId);
         Task<List<BookingOrderDto>> GetUserBookingOrdersAsync(int userId);
         Task<BookingOrderDto?> GetActivePendingOrderAsync(int userId);
+        Task<(BookingOrderDto Order, int PaymentId, DateTime HeldUntilUtc)?> GetResumablePendingOrderAsync(int userId);
         Task<bool> CancelTicketAsync(int ticketId, int userId);
         Task<(bool Success, string Message)> CancelOrderAsync(int bookingOrderId, int userId, bool isStaffOverride = false, string? actorUsername = null);
 

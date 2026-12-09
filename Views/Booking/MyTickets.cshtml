@@ -173,6 +173,14 @@
                                     <div><i class="bi bi-credit-card text-success me-1"></i>Tổng tiền &amp; TT</div>
                                     <strong class="text-white">@order.TotalAmount.ToString("N0") ₫ (@order.PaymentStatus)</strong>
                                 </div>
+                                @if (order.Combos != null && order.Combos.Any())
+                                {
+                                    <div class="col-12">
+                                        <div><i class="bi bi-cup-straw text-warning me-1"></i>Bắp &amp; Nước</div>
+                                        <strong class="text-warning">@string.Join(", ", order.Combos.Select(c => $"{c.Name} x{c.Quantity}"))</strong>
+                                        <span class="text-white-50 ms-1">(@order.ComboAmount.ToString("N0") ₫)</span>
+                                    </div>
+                                }
                             </div>
                         </div>
 
@@ -182,6 +190,16 @@
                             </span>
 
                             <div class="d-flex flex-wrap gap-2">
+                                @if (isPending && order.RemainingSeconds >= 20)
+                                {
+                                    <form asp-controller="Payment" asp-action="ResumePendingPayment" method="post" class="m-0">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm rounded-pill px-3 fw-bold text-dark bg-warning">
+                                            <i class="bi bi-credit-card-2-front me-1"></i> Tiếp tục thanh toán VNPay
+                                        </button>
+                                    </form>
+                                }
+
                                 @if (isCompleted && order.BookingOrderId > 0)
                                 {
                                     <form asp-action="ResendTicketEmail" method="post" class="m-0">

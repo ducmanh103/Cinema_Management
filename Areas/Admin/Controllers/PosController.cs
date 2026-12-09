@@ -61,6 +61,12 @@ namespace CinemaManagement.Areas.Admin.Controllers
             ViewBag.SelectedTheaterId = theaterId;
             ViewBag.SelectedDate = targetDate;
             ViewBag.Showtimes = showtimes;
+            ViewBag.ActiveCombos = await _context.ComboItems
+                .AsNoTracking()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.DisplayOrder)
+                .ThenBy(c => c.ComboItemId)
+                .ToListAsync();
             return View();
         }
 

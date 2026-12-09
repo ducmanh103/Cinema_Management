@@ -102,6 +102,40 @@ namespace CinemaManagement.Controllers
         }
 
         /// <summary>
+        /// Tiếp tục thanh toán đơn Pending đang giữ chỗ (không tạo đơn mới, dùng đúng HeldUntil còn lại).
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResumePendingPayment()
+        {
+            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (userIdClaim == null) return Unauthorized();
+            int userId = int.Parse(userIdClaim);
+
+            var resumable = await _ticketService.GetResumablePendingOrderAsync(userId);
+            if (resumable == null)
+            {
+                TempData["Error"] = "Đơn giữ ghế của bạn đã hết hạn 5 phút hoặc không tồn tại. Vui lòng chọn ghế lại.";
+                return RedirectToAction("Index", "Showtimes");
+            }
+
+            var (order, paymentId, heldUntilUtc) = resumable.Value;
+            var seatNames = string.Join(",", order.Seats.Select(s => s.SeatNumber));
+            var model = new VnPaymentRequestModel
+            {
+                OrderId = paymentId.ToString(),
+                OrderDescription = $"Thanh toan don {order.BookingCode} - {order.MovieTitle} - Ghe {seatNames}",
+                Amount = order.TotalAmount,
+                Name = User.Identity?.Name ?? string.Empty,
+                CreatedDate = VietnamTime.Now,
+                ExpireDate = heldUntilUtc.ToVietnamTime()
+            };
+
+            var paymentUrl = _vnPayService.CreatePaymentUrl(HttpContext, model);
+            return Redirect(paymentUrl);
+        }
+
+        /// <summary>
         /// VNPay ReturnUrl (Sandbox & Production):
         /// Tuyệt đối KHÔNG huỷ vé nếu chữ ký vnp_SecureHash không hợp lệ.
         /// </summary>

@@ -85,9 +85,14 @@
             <h5 class="text-white fw-bold mb-1"><i class="bi bi-calendar2-week text-info me-2"></i>Điều Phối Lịch Chiếu Phim</h5>
             <p class="text-white-50 small mb-0">Bộ lọc thông minh theo ngày, cụm rạp và tên phim hỗ trợ sắp xếp suất chiếu chính xác</p>
         </div>
-        <button type="button" class="adm-btn-primary" data-bs-toggle="modal" data-bs-target="#createShowtimeModal">
-            <i class="bi bi-plus-lg me-1"></i> Thêm Suất Chiếu
-        </button>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-info rounded-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#bulkShowtimeModal">
+                <i class="bi bi-calendar-plus me-1"></i> Tạo Lịch Hàng Loạt
+            </button>
+            <button type="button" class="adm-btn-primary" data-bs-toggle="modal" data-bs-target="#createShowtimeModal">
+                <i class="bi bi-plus-lg me-1"></i> Thêm Suất Chiếu
+            </button>
+        </div>
     </div>
 
     <!-- Quick Date Filter Tabs -->
@@ -364,6 +369,61 @@
                 <div class="modal-footer border-top border-light-subtle">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
                     <button type="submit" class="adm-btn-primary">Lưu Cập Nhật</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Create Showtimes Modal -->
+<div class="modal fade" id="bulkShowtimeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form asp-action="BulkCreateShowtimes" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-calendar-plus text-info me-2"></i>Tạo Lịch Chiếu Hàng Loạt (Tự Tính Giá)</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Chọn Phim</label>
+                        <select name="movieId" class="form-select" required>
+                            @foreach (var m in movies)
+                            {
+                                <option value="@m.MovieId">@m.Title (@m.Duration phút)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Chọn Phòng Chiếu &amp; Cụm Rạp</label>
+                        <select name="roomId" class="form-select" required>
+                            @foreach (var r in rooms)
+                            {
+                                var rtLabel = CinemaManagement.Models.StatusConstants.RoomType.GetDisplayName(r.RoomType);
+                                <option value="@r.RoomId">@r.RoomName [@rtLabel] — @(r.Theater?.TheaterName ?? "CinemaHub")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Từ ngày</label>
+                            <input type="date" name="fromDate" value="@nowVn.ToString("yyyy-MM-dd")" class="form-control" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Đến ngày (tối đa 31 ngày)</label>
+                            <input type="date" name="toDate" value="@nowVn.AddDays(6).ToString("yyyy-MM-dd")" class="form-control" required />
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Các khung giờ (cách nhau bằng dấu phẩy)</label>
+                        <input type="text" name="timeSlotsCsv" value="09:30, 12:30, 15:30, 18:30, 21:15" class="form-control" required />
+                        <div class="small text-white-50 mt-1">Hệ thống tự động kiểm tra buffer dọn phòng 15 phút và tính giá theo cụm rạp + IMAX/Dolby + cuối tuần/giờ chiếu.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="adm-btn-primary">Tạo Suất Hàng Loạt</button>
                 </div>
             </form>
         </div>

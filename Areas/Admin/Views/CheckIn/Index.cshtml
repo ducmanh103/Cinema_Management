@@ -20,12 +20,19 @@
 
 <!-- QR Gate Scanner -->
 <div class="adm-card mb-4">
-    <h5 class="adm-card-title mb-1"><i class="bi bi-qr-code-scan text-warning me-2"></i>Cổng Soát Vé Điện Tử (QR Check-in)</h5>
-    <p class="adm-card-sub mb-3">Quét mã QR từ Gmail/Ví vé của khách hoặc nhập mã đơn (VD: <code>CH-261209-XXXXXX</code>)</p>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <div>
+            <h5 class="adm-card-title mb-1"><i class="bi bi-qr-code-scan text-warning me-2"></i>Cổng Soát Vé Điện Tử (QR Check-in)</h5>
+            <p class="adm-card-sub mb-0">Quét bằng máy quét USB, Camera điện thoại/webcam hoặc nhập mã đơn (VD: <code>CH-261209-XXXXXX</code>)</p>
+        </div>
+        <button type="button" id="btnToggleCameraQr" class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-semibold">
+            <i class="bi bi-camera-video me-1"></i> Bật Camera Quét QR
+        </button>
+    </div>
 
-    <form method="get" asp-action="Index" class="row g-2 align-items-center mb-3">
+    <form method="get" asp-action="Index" id="qrLookupForm" class="row g-2 align-items-center mb-3 mt-2">
         <div class="col-md-8">
-            <input type="text" name="code" value="@scannedCode" autofocus class="form-control" placeholder="Quét chuỗi QR (CH1|...) hoặc nhập mã đơn CH-..." />
+            <input type="text" name="code" id="qrCodeInput" value="@scannedCode" autofocus class="form-control" placeholder="Quét chuỗi QR (CH1|...) hoặc nhập mã đơn CH-..." />
         </div>
         <div class="col-md-4 d-flex gap-2">
             <button type="submit" class="adm-btn-primary flex-grow-1 justify-content-center">
@@ -34,6 +41,11 @@
             <a asp-action="Index" class="btn btn-outline-secondary">Xóa</a>
         </div>
     </form>
+
+    <div id="qrCameraWrap" class="d-none mb-3">
+        <div id="qrCameraReader" style="max-width:360px;border-radius:14px;overflow:hidden;border:1px solid rgba(245,158,11,0.4);"></div>
+        <div id="qrCameraMsg" class="small text-warning mt-1"></div>
+    </div>
 
     @if (!string.IsNullOrEmpty(scanError))
     {
@@ -45,6 +57,9 @@
         bool alreadyCheckedIn = scannedOrder.Tickets.Any() && scannedOrder.Tickets.All(t => t.CheckedInAt.HasValue);
         bool canCheckIn = scannedOrder.Status == StatusConstants.Order.Completed && !alreadyCheckedIn;
         var seatsStr = string.Join(", ", scannedOrder.Tickets.Select(t => t.Seat?.SeatNumber ?? ""));
+        var combosStr = scannedOrder.Combos != null && scannedOrder.Combos.Any()
+            ? string.Join(", ", scannedOrder.Combos.Select(c => $"{c.ComboItem?.Name ?? "Combo"} x{c.Quantity}"))
+            : "";
 
         <div class="p-3 rounded-4 mt-3" style="background:#121620;border:1px solid @(canCheckIn ? "#10b981" : "#f59e0b");">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
@@ -67,6 +82,12 @@
                     <div class="text-white small mt-1">
                         Ghế: <strong class="text-warning">@seatsStr</strong> • Tổng: <strong class="text-success">@scannedOrder.TotalAmount.ToString("N0") ₫</strong>
                     </div>
+                    @if (!string.IsNullOrEmpty(combosStr))
+                    {
+                        <div class="text-info small mt-1">
+                            <i class="bi bi-cup-straw me-1"></i><strong>Bắp &amp; Nước:</strong> @combosStr
+                        </div>
+                    }
                 </div>
 
                 @if (canCheckIn)
@@ -107,7 +128,7 @@
                     <th>Kênh</th>
                     <th>Khách / Email</th>
                     <th>Phim &amp; Suất</th>
-                    <th>Ghế</th>
+                    <th>Ghế &amp; Combo</th>
                     <th>Tổng Tiền</th>
                     <th>Trạng Thái</th>
                     <th class="text-end">Thao Tác</th>
@@ -117,6 +138,9 @@
                 @foreach (var o in orders)
                 {
                     var seatsTxt = string.Join(", ", o.Tickets.Select(t => t.Seat?.SeatNumber ?? ""));
+                    var combosTxt = o.Combos != null && o.Combos.Any()
+                        ? string.Join(", ", o.Combos.Select(c => $"{c.ComboItem?.Name ?? "Combo"} x{c.Quantity}"))
+                        : "";
                     var badgeCls = o.Status == "Completed" ? "bg-success bg-opacity-25 text-success"
                         : o.Status == "Pending" ? "bg-warning bg-opacity-25 text-warning"
                         : o.Status == "NeedsRefund" ? "bg-danger text-white"
@@ -136,7 +160,13 @@
                             <div class="text-white fw-semibold">@o.Showtime?.Movie?.Title</div>
                             <div class="text-white-50">@o.Showtime?.Room?.Theater?.TheaterName • @o.Showtime?.StartTime.ToString("HH:mm dd/MM")</div>
                         </td>
-                        <td class="text-warning fw-bold small">@seatsTxt</td>
+                        <td class="small">
+                            <div class="text-warning fw-bold">@seatsTxt</div>
+                            @if (!string.IsNullOrEmpty(combosTxt))
+                            {
+                                <div class="text-info" style="font-size:0.73rem;">@combosTxt</div>
+                            }
+                        </td>
                         <td class="fw-bold text-white small">@o.TotalAmount.ToString("N0") ₫</td>
                         <td>
                             <span class="badge @badgeCls">@o.Status</span>
@@ -183,3 +213,65 @@
         </table>
     </div>
 </div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script>
+        (function () {
+            var toggleBtn = document.getElementById('btnToggleCameraQr');
+            var wrap = document.getElementById('qrCameraWrap');
+            var msgEl = document.getElementById('qrCameraMsg');
+            var inputEl = document.getElementById('qrCodeInput');
+            var formEl = document.getElementById('qrLookupForm');
+            var scanner = null;
+            var running = false;
+
+            async function stopCamera() {
+                if (scanner && running) {
+                    try { await scanner.stop(); } catch (e) { }
+                }
+                running = false;
+                if (wrap) wrap.classList.add('d-none');
+                if (toggleBtn) toggleBtn.innerHTML = '<i class="bi bi-camera-video me-1"></i> Bật Camera Quét QR';
+            }
+
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', async function () {
+                    if (running) {
+                        await stopCamera();
+                        return;
+                    }
+                    if (!window.Html5Qrcode) {
+                        msgEl.textContent = 'Không thể tải thư viện camera QR.';
+                        wrap.classList.remove('d-none');
+                        return;
+                    }
+                    wrap.classList.remove('d-none');
+                    msgEl.textContent = 'Đang khởi động camera...';
+                    toggleBtn.innerHTML = '<i class="bi bi-camera-video-off me-1"></i> Tắt Camera';
+
+                    try {
+                        scanner = scanner || new Html5Qrcode('qrCameraReader');
+                        running = true;
+                        await scanner.start(
+                            { facingMode: 'environment' },
+                            { fps: 10, qrbox: { width: 220, height: 220 } },
+                            async function (decodedText) {
+                                if (!decodedText) return;
+                                await stopCamera();
+                                inputEl.value = decodedText.trim();
+                                formEl.submit();
+                            },
+                            function () { /* ignore frame decode miss */ }
+                        );
+                        msgEl.textContent = 'Đưa mã QR vé vào khung hình để tự động kiểm tra.';
+                    } catch (err) {
+                        running = false;
+                        msgEl.textContent = 'Không thể truy cập camera (vui lòng cấp quyền camera hoặc dùng HTTPS/localhost).';
+                        toggleBtn.innerHTML = '<i class="bi bi-camera-video me-1"></i> Bật Camera Quét QR';
+                    }
+                });
+            }
+        })();
+    </script>
+}

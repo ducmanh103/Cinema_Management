@@ -4,6 +4,7 @@
     int? selectedTheaterId = ViewBag.SelectedTheaterId as int?;
     DateTime selectedDate = ViewBag.SelectedDate is DateTime d ? d : CinemaManagement.Helpers.VietnamTime.Today;
     var showtimes = ViewBag.Showtimes as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var combos = ViewBag.ActiveCombos as List<CinemaManagement.Models.ComboItem> ?? new List<CinemaManagement.Models.ComboItem>();
 }
 
 <style>
@@ -19,6 +20,24 @@
     .pos-seat.maint { background: rgba(239,68,68,0.12); border-color: #ef4444; color: #f87171; cursor: not-allowed; }
     .pos-seat.selected { background: linear-gradient(135deg,#10b981,#059669) !important; border-color: #fff !important; color: #fff !important; }
     .pos-aisle { width: 22px; height: 34px; display: inline-block; }
+
+    /* In cuống vé nhiệt 80mm */
+    @@media print {
+        body * { visibility: hidden !important; }
+        .adm-sidebar, .adm-topbar, .adm-backdrop { display: none !important; }
+        #posThermalTicket, #posThermalTicket * { visibility: visible !important; }
+        #posThermalTicket {
+            position: fixed !important;
+            left: 0; top: 0;
+            width: 80mm !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            padding: 6mm !important;
+            border: none !important;
+            font-family: monospace !important;
+        }
+        #posPrintBtn { display: none !important; }
+    }
 </style>
 
 <div class="adm-card mb-4">
@@ -69,7 +88,7 @@
             </select>
         </div>
 
-        <div class="adm-card">
+        <div class="adm-card mb-3">
             <div class="text-center mb-3">
                 <div class="mx-auto mb-1" style="max-width:420px;height:6px;border-radius:999px;background:linear-gradient(90deg,transparent,#10b981,#fff,#10b981,transparent);"></div>
                 <div class="small text-white-50 fw-bold" id="posRoomLabel">CHỌN SUẤT CHIẾU ĐỂ HIỂN THỊ SƠ ĐỒ GHẾ</div>
@@ -78,6 +97,31 @@
                 Chưa chọn suất chiếu.
             </div>
         </div>
+
+        @if (combos.Any())
+        {
+            <div class="adm-card">
+                <h6 class="fw-bold text-white mb-3"><i class="bi bi-cup-straw text-warning me-2"></i>Combo Bắp &amp; Nước Bán Kèm</h6>
+                <div class="row g-2">
+                    @foreach (var c in combos)
+                    {
+                        <div class="col-md-6">
+                            <div class="p-2 px-3 rounded-3 d-flex align-items-center justify-content-between" style="background:#121620;border:1px solid rgba(255,255,255,0.08);">
+                                <div>
+                                    <div class="text-white fw-semibold small">@c.Name</div>
+                                    <div class="text-warning small fw-bold">@c.Price.ToString("N0") ₫</div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0 js-pos-combo-minus" data-id="@c.ComboItemId">-</button>
+                                    <span class="fw-bold text-white small font-monospace pos-combo-qty" data-id="@c.ComboItemId" data-price="@c.Price" data-name="@c.Name">0</span>
+                                    <button type="button" class="btn btn-sm btn-outline-info px-2 py-0 js-pos-combo-plus" data-id="@c.ComboItemId">+</button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
     </div>
 
     <!-- Right: POS Checkout Panel -->
@@ -87,6 +131,10 @@
             <div class="mb-2 d-flex justify-content-between small">
                 <span class="text-white-50">Ghế đã chọn:</span>
                 <strong class="text-warning" id="posSeatList">Chưa chọn</strong>
+            </div>
+            <div class="mb-2 d-flex justify-content-between small">
+                <span class="text-white-50">Bắp &amp; Nước:</span>
+                <strong class="text-info text-end" id="posComboSummary">Không</strong>
             </div>
             <div class="mb-3 d-flex justify-content-between align-items-baseline pb-2 border-bottom border-secondary border-opacity-25">
                 <span class="text-white-50 small">Tổng tiền thu:</span>
@@ -120,11 +168,19 @@
             </button>
 
             <div id="posReceiptBox" class="mt-3 p-3 rounded-3 d-none" style="background:rgba(16,185,129,0.08);border:1px dashed #10b981;">
-                <div class="text-center">
-                    <img id="posReceiptQr" src="" alt="QR" style="width:130px;height:130px;background:#fff;padding:6px;border-radius:10px;" />
-                    <div class="fw-bold text-warning mt-2 font-monospace" id="posReceiptCode"></div>
-                    <div class="small text-white-50" id="posReceiptDesc"></div>
+                <div id="posThermalTicket" class="text-center">
+                    <div class="fw-bold small text-uppercase">CINEMAHUB E-TICKET</div>
+                    <img id="posReceiptQr" src="" alt="QR" style="width:130px;height:130px;background:#fff;padding:6px;border-radius:10px;margin:8px auto;" />
+                    <div class="fw-bold text-warning font-monospace" id="posReceiptCode"></div>
+                    <div class="small fw-bold mt-1" id="posReceiptMovie"></div>
+                    <div class="small" id="posReceiptMeta"></div>
+                    <div class="small mt-1" id="posReceiptDesc"></div>
+                    <div class="small mt-1" id="posReceiptCombos"></div>
+                    <div class="fw-bold mt-1" id="posReceiptTotal"></div>
                 </div>
+                <button type="button" id="posPrintBtn" class="btn btn-sm btn-outline-light w-100 mt-3 fw-semibold" onclick="window.print()">
+                    <i class="bi bi-printer me-1"></i> In Cuống Vé (80mm)
+                </button>
             </div>
         </div>
     </div>
@@ -138,12 +194,14 @@
             var gridEl = document.getElementById('posSeatGrid');
             var roomLabelEl = document.getElementById('posRoomLabel');
             var seatListEl = document.getElementById('posSeatList');
+            var comboSummaryEl = document.getElementById('posComboSummary');
             var totalEl = document.getElementById('posTotalPrice');
             var submitBtn = document.getElementById('posSubmitBtn');
             var feedbackEl = document.getElementById('posFeedback');
 
             var currentSeats = [];
             var selectedIds = new Set();
+            var comboQuantities = new Map();
             var activeShowtimeId = 0;
             var signalrConn = null;
 
@@ -191,6 +249,19 @@
 
                 signalrConn.start().catch(function () { });
             }
+
+            document.querySelectorAll('.js-pos-combo-plus, .js-pos-combo-minus').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = parseInt(btn.dataset.id, 10);
+                    var isPlus = btn.classList.contains('js-pos-combo-plus');
+                    var cur = comboQuantities.get(id) || 0;
+                    var next = isPlus ? Math.min(10, cur + 1) : Math.max(0, cur - 1);
+                    comboQuantities.set(id, next);
+                    var qtyEl = document.querySelector('.pos-combo-qty[data-id="' + id + '"]');
+                    if (qtyEl) qtyEl.textContent = next;
+                    updateSummary();
+                });
+            });
 
             function renderGrid(seats) {
                 currentSeats = seats || [];
@@ -256,11 +327,32 @@
                 });
             }
 
+            function getSelectedCombosPayload() {
+                var list = [];
+                comboQuantities.forEach(function (qty, id) {
+                    if (qty > 0) list.push({ comboItemId: id, quantity: qty });
+                });
+                return list;
+            }
+
             function updateSummary() {
                 var chosen = currentSeats.filter(function (s) { return selectedIds.has(s.seatId); });
                 seatListEl.textContent = chosen.length ? chosen.map(function (s) { return s.seatNumber; }).join(', ') : 'Chưa chọn';
-                var total = chosen.reduce(function (sum, s) { return sum + s.price; }, 0);
-                totalEl.textContent = total.toLocaleString('vi-VN') + ' ₫';
+                var seatTotal = chosen.reduce(function (sum, s) { return sum + s.price; }, 0);
+
+                var comboTotal = 0;
+                var comboNames = [];
+                document.querySelectorAll('.pos-combo-qty').forEach(function (el) {
+                    var id = parseInt(el.dataset.id, 10);
+                    var qty = comboQuantities.get(id) || 0;
+                    if (qty > 0) {
+                        var price = parseFloat(el.dataset.price || '0');
+                        comboTotal += price * qty;
+                        comboNames.push(el.dataset.name + ' x' + qty);
+                    }
+                });
+                if (comboSummaryEl) comboSummaryEl.textContent = comboNames.length ? comboNames.join(', ') : 'Không';
+                totalEl.textContent = (seatTotal + comboTotal).toLocaleString('vi-VN') + ' ₫';
                 submitBtn.disabled = chosen.length === 0;
             }
 
@@ -305,6 +397,7 @@
                         body: JSON.stringify({
                             showtimeId: sid,
                             seatIds: Array.from(selectedIds),
+                            combos: getSelectedCombosPayload(),
                             paymentMethod: document.getElementById('posPayMethod').value,
                             customerName: document.getElementById('posCustName').value,
                             customerEmail: document.getElementById('posCustEmail').value,
@@ -318,7 +411,17 @@
                         document.getElementById('posReceiptBox').classList.remove('d-none');
                         document.getElementById('posReceiptQr').src = data.qrImageDataUrl;
                         document.getElementById('posReceiptCode').textContent = data.bookingCode;
-                        document.getElementById('posReceiptDesc').textContent = data.movieTitle + ' • Ghế: ' + (data.seats || []).map(function (s) { return s.seatNumber; }).join(', ');
+                        document.getElementById('posReceiptMovie').textContent = data.movieTitle + ' [' + (data.ageRating || 'P') + ']';
+                        document.getElementById('posReceiptMeta').textContent = data.theaterName + ' • ' + data.roomName + ' (' + data.roomType + ') • ' + new Date(data.startTime).toLocaleString('vi-VN');
+                        document.getElementById('posReceiptDesc').textContent = 'Ghế: ' + (data.seats || []).map(function (s) { return s.seatNumber; }).join(', ');
+                        var cbText = (data.combos && data.combos.length)
+                            ? 'Combo: ' + data.combos.map(function (c) { return c.name + ' x' + c.quantity; }).join(', ')
+                            : '';
+                        document.getElementById('posReceiptCombos').textContent = cbText;
+                        document.getElementById('posReceiptTotal').textContent = 'Tổng thu: ' + Number(data.totalAmount || 0).toLocaleString('vi-VN') + ' ₫';
+
+                        comboQuantities.clear();
+                        document.querySelectorAll('.pos-combo-qty').forEach(function (el) { el.textContent = '0'; });
                         await loadShowtimeSeats(sid);
                     } else {
                         feedbackEl.className = 'alert alert-danger py-2 px-3 small mb-3';

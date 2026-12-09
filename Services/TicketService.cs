@@ -120,7 +120,10 @@ namespace CinemaManagement.Services
                     .ToList();
 
                 var seatPriceMap = await _pricingService.CalculateSeatPricesAsync(showtime, showtime.Room, selectedSeats);
-                decimal totalAmount = selectedSeats.Sum(s => seatPriceMap[s.SeatId]);
+                decimal seatTotal = selectedSeats.Sum(s => seatPriceMap[s.SeatId]);
+
+                var comboEntities = await ResolveActiveCombosAsync(dto.ResolveCombos());
+                decimal totalAmount = seatTotal + comboEntities.Sum(c => c.UnitPrice * c.Quantity);
 
                 // 6. Lấy thông tin khách & sinh mã QR
                 var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId);
@@ -165,6 +168,19 @@ namespace CinemaManagement.Services
                 }
                 await _context.SaveChangesAsync();
 
+                foreach (var ce in comboEntities)
+                {
+                    _context.BookingOrderCombos.Add(new BookingOrderCombo
+                    {
+                        BookingOrderId = order.BookingOrderId,
+                        ComboItemId = ce.ComboItemId,
+                        Quantity = ce.Quantity,
+                        UnitPrice = ce.UnitPrice
+                    });
+                }
+                if (comboEntities.Count > 0)
+                    await _context.SaveChangesAsync();
+
                 var payment = new Payment
                 {
                     BookingOrderId = order.BookingOrderId,
@@ -180,7 +196,7 @@ namespace CinemaManagement.Services
                 await transaction.CommitAsync();
 
                 paymentId = payment.PaymentId;
-                orderDto = BuildOrderDto(order, showtime, selectedSeats, tickets, payment, utcNow);
+                orderDto = BuildOrderDto(order, showtime, selectedSeats, tickets, payment, utcNow, comboEntities);
             }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
@@ -264,7 +280,10 @@ namespace CinemaManagement.Services
                     .ToList();
 
                 var seatPriceMap = await _pricingService.CalculateSeatPricesAsync(showtime, showtime.Room, selectedSeats);
-                decimal totalAmount = selectedSeats.Sum(s => seatPriceMap[s.SeatId]);
+                decimal seatTotal = selectedSeats.Sum(s => seatPriceMap[s.SeatId]);
+
+                var comboEntities = await ResolveActiveCombosAsync(dto.Combos);
+                decimal totalAmount = seatTotal + comboEntities.Sum(c => c.UnitPrice * c.Quantity);
 
                 string bookingCode = _qrService.GenerateBookingCode();
                 string qrSignature = _qrService.ComputeSignature(bookingCode);
@@ -313,6 +332,17 @@ namespace CinemaManagement.Services
                 }
                 await _context.SaveChangesAsync();
 
+                foreach (var ce in comboEntities)
+                {
+                    _context.BookingOrderCombos.Add(new BookingOrderCombo
+                    {
+                        BookingOrderId = order.BookingOrderId,
+                        ComboItemId = ce.ComboItemId,
+                        Quantity = ce.Quantity,
+                        UnitPrice = ce.UnitPrice
+                    });
+                }
+
                 var payment = new Payment
                 {
                     BookingOrderId = order.BookingOrderId,
@@ -342,7 +372,7 @@ namespace CinemaManagement.Services
                 await transaction.CommitAsync();
 
                 createdOrderId = order.BookingOrderId;
-                orderDto = BuildOrderDto(order, showtime, selectedSeats, tickets, payment, utcNow);
+                orderDto = BuildOrderDto(order, showtime, selectedSeats, tickets, payment, utcNow, comboEntities);
             }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
@@ -571,6 +601,7 @@ namespace CinemaManagement.Services
                 .Include(o => o.Showtime).ThenInclude(s => s.Movie)
                 .Include(o => o.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
                 .Include(o => o.Tickets).ThenInclude(t => t.Seat)
+                .Include(o => o.Combos).ThenInclude(c => c.ComboItem)
                 .FirstOrDefaultAsync(o => o.UserId == userId
                                        && o.Status == StatusConstants.Order.Pending
                                        && o.BookingChannel == StatusConstants.BookingChannel.Online
@@ -580,7 +611,48 @@ namespace CinemaManagement.Services
             if (order == null) return null;
 
             var seats = order.Tickets.Where(t => t.Seat != null).Select(t => t.Seat!).ToList();
-            return BuildOrderDto(order, order.Showtime, seats, order.Tickets.ToList(), order.Payment, utcNow);
+            return BuildOrderDto(order, order.Showtime, seats, order.Tickets.ToList(), order.Payment, utcNow, order.Combos.ToList());
+        }
+
+        public async Task<(BookingOrderDto Order, int PaymentId, DateTime HeldUntilUtc)?> GetResumablePendingOrderAsync(int userId)
+        {
+            var utcNow = VietnamTime.UtcNow;
+            var order = await _context.BookingOrders
+                .Include(o => o.Payment)
+                .Include(o => o.Showtime).ThenInclude(s => s.Movie)
+                .Include(o => o.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
+                .Include(o => o.Tickets).ThenInclude(t => t.Seat)
+                .Include(o => o.Combos).ThenInclude(c => c.ComboItem)
+                .FirstOrDefaultAsync(o => o.UserId == userId
+                                       && o.Status == StatusConstants.Order.Pending
+                                       && o.BookingChannel == StatusConstants.BookingChannel.Online);
+
+            if (order == null || order.Payment == null || !order.HeldUntil.HasValue)
+                return null;
+
+            var heldUntilUtc = VietnamTime.EnsureUtc(order.HeldUntil.Value);
+            if ((heldUntilUtc - utcNow).TotalSeconds < 20)
+            {
+                // Quá sát ngưỡng hết hạn (<20s): tự hết hạn để trả ghế an toàn
+                order.Status = StatusConstants.Order.Expired;
+                order.HeldUntil = null;
+                if (order.Payment.Status == StatusConstants.Payment.Pending)
+                    order.Payment.Status = StatusConstants.Payment.Failed;
+                var releasedIds = new List<int>();
+                foreach (var tk in order.Tickets.Where(t => t.Status == StatusConstants.Ticket.Pending))
+                {
+                    tk.Status = StatusConstants.Ticket.Expired;
+                    tk.HeldUntil = null;
+                    releasedIds.Add(tk.SeatId);
+                }
+                await _context.SaveChangesAsync();
+                await _seatNotifier.NotifySeatsChangedAsync(order.ShowtimeId, releasedIds, "Available");
+                return null;
+            }
+
+            var seats = order.Tickets.Where(t => t.Seat != null).Select(t => t.Seat!).ToList();
+            var dto = BuildOrderDto(order, order.Showtime, seats, order.Tickets.ToList(), order.Payment, utcNow, order.Combos.ToList());
+            return (dto, order.Payment.PaymentId, heldUntilUtc);
         }
 
         public async Task<List<BookingOrderDto>> GetUserBookingOrdersAsync(int userId)
@@ -594,12 +666,13 @@ namespace CinemaManagement.Services
                 .Include(o => o.Showtime).ThenInclude(s => s.Movie)
                 .Include(o => o.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
                 .Include(o => o.Tickets).ThenInclude(t => t.Seat)
+                .Include(o => o.Combos).ThenInclude(c => c.ComboItem)
                 .ToListAsync();
 
             var result = orders.Select(o =>
             {
                 var seats = o.Tickets.Where(t => t.Seat != null).Select(t => t.Seat!).ToList();
-                return BuildOrderDto(o, o.Showtime, seats, o.Tickets.ToList(), o.Payment, utcNow);
+                return BuildOrderDto(o, o.Showtime, seats, o.Tickets.ToList(), o.Payment, utcNow, o.Combos.ToList());
             }).ToList();
 
             // Gộp các vé legacy chưa gắn BookingOrderId để không mất lịch sử cũ của khách
@@ -975,13 +1048,24 @@ namespace CinemaManagement.Services
             List<Seat> seats,
             List<Ticket> tickets,
             Payment? payment,
-            DateTime utcNow)
+            DateTime utcNow,
+            List<BookingOrderCombo>? combos = null)
         {
             var seatMap = seats.ToDictionary(s => s.SeatId);
             DateTime? heldUntilUtc = order.HeldUntil.HasValue ? VietnamTime.EnsureUtc(order.HeldUntil.Value) : null;
             int remainingSec = heldUntilUtc.HasValue
                 ? Math.Max(0, (int)(heldUntilUtc.Value - utcNow).TotalSeconds)
                 : 0;
+
+            var comboSummaries = (combos ?? new List<BookingOrderCombo>())
+                .Select(c => new OrderComboSummaryDto
+                {
+                    ComboItemId = c.ComboItemId,
+                    Name = c.ComboItem?.Name ?? $"Combo #{c.ComboItemId}",
+                    Quantity = c.Quantity,
+                    UnitPrice = c.UnitPrice
+                })
+                .ToList();
 
             return new BookingOrderDto
             {
@@ -999,6 +1083,7 @@ namespace CinemaManagement.Services
                 BookingChannel = order.BookingChannel,
                 CustomerName = order.CustomerName,
                 CustomerEmail = order.CustomerEmail,
+                ComboAmount = comboSummaries.Sum(c => c.LineTotal),
                 TotalAmount = order.TotalAmount,
                 Status = order.Status,
                 PaymentMethod = payment?.Method ?? StatusConstants.PaymentMethod.VnPay,
@@ -1008,6 +1093,7 @@ namespace CinemaManagement.Services
                 HeldUntilUtc = heldUntilUtc,
                 RemainingSeconds = remainingSec,
                 TicketEmailSent = order.TicketEmailSentAt.HasValue,
+                Combos = comboSummaries,
                 Seats = tickets
                     .OrderBy(t => seatMap.TryGetValue(t.SeatId, out var s) ? s.RowIndex : 0)
                     .ThenBy(t => seatMap.TryGetValue(t.SeatId, out var s) ? s.ColIndex : 0)
@@ -1035,6 +1121,43 @@ namespace CinemaManagement.Services
             {
                 await _seatNotifier.NotifySeatsChangedAsync(kv.Key, kv.Value, state);
             }
+        }
+
+        private async Task<List<BookingOrderCombo>> ResolveActiveCombosAsync(IEnumerable<OrderComboInputDto>? requested)
+        {
+            var merged = (requested ?? Enumerable.Empty<OrderComboInputDto>())
+                .Where(c => c != null && c.ComboItemId > 0 && c.Quantity > 0)
+                .GroupBy(c => c.ComboItemId)
+                .Select(g => new OrderComboInputDto
+                {
+                    ComboItemId = g.Key,
+                    Quantity = Math.Clamp(g.Sum(x => x.Quantity), 1, 10)
+                })
+                .ToList();
+
+            var result = new List<BookingOrderCombo>();
+            if (merged.Count == 0) return result;
+
+            var ids = merged.Select(c => c.ComboItemId).ToList();
+            var activeMap = await _context.ComboItems
+                .AsNoTracking()
+                .Where(c => c.IsActive && ids.Contains(c.ComboItemId))
+                .ToDictionaryAsync(c => c.ComboItemId);
+
+            foreach (var item in merged)
+            {
+                if (activeMap.TryGetValue(item.ComboItemId, out var ci))
+                {
+                    result.Add(new BookingOrderCombo
+                    {
+                        ComboItemId = ci.ComboItemId,
+                        ComboItem = ci,
+                        Quantity = item.Quantity,
+                        UnitPrice = ci.Price
+                    });
+                }
+            }
+            return result;
         }
 
         private static void AddReleased(Dictionary<int, HashSet<int>> map, int showtimeId, int seatId)

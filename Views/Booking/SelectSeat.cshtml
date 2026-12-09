@@ -22,6 +22,7 @@
     string ageRating = showtime?.MovieAgeRating ?? StatusConstants.AgeRating.P;
     bool needsAgeConfirm = StatusConstants.AgeRating.RequiresConfirmation(ageRating);
     string roomTypeDisplay = StatusConstants.RoomType.GetDisplayName(showtime?.RoomType);
+    var activeCombos = ViewBag.ActiveCombos as List<ComboItem> ?? new List<ComboItem>();
 }
 
 <style>
@@ -174,11 +175,20 @@
                     Còn lại: <strong class="font-monospace" id="pendingCountdown" data-seconds="@activePending.RemainingSeconds"></strong>.
                     <span class="text-muted">Nếu tạo đơn thanh toán mới, hệ thống sẽ tự động hủy đơn giữ cũ này.</span>
                 </div>
-                <form asp-action="ReleaseMyPending" method="post" class="m-0">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="showtimeId" value="@(showtime?.ShowtimeId ?? 0)" />
-                    <button type="submit" class="btn btn-sm btn-outline-dark fw-semibold">Hủy giữ ghế cũ</button>
-                </form>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    @if (activePending.RemainingSeconds >= 20)
+                    {
+                        <form asp-controller="Payment" asp-action="ResumePendingPayment" method="post" class="m-0">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm btn-warning fw-bold text-dark">Tiếp tục thanh toán VNPay</button>
+                        </form>
+                    }
+                    <form asp-action="ReleaseMyPending" method="post" class="m-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="showtimeId" value="@(showtime?.ShowtimeId ?? 0)" />
+                        <button type="submit" class="btn btn-sm btn-outline-dark fw-semibold">Hủy giữ ghế cũ</button>
+                    </form>
+                </div>
             </div>
         }
 
@@ -307,6 +317,10 @@
                         <span class="text-white-50">Số lượng:</span>
                         <strong class="text-white" id="selectedSeatCountLabel">0 ghế</strong>
                     </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-white-50">Bắp &amp; Nước:</span>
+                        <strong class="text-warning text-end" id="selectedComboLabel">Không chọn</strong>
+                    </div>
                 </div>
 
                 <!-- Rules Notice -->
@@ -314,6 +328,36 @@
                     <i class="bi bi-shield-check me-1"></i>
                     Ghế chỉ khóa trong <strong>@holdMinutes phút</strong> khi bạn bấm Thanh toán (đồng bộ VNPay). Không để trống 1 ghế lẻ sát biên hoặc ở giữa.
                 </div>
+
+                @if (activeCombos.Any())
+                {
+                    <!-- F&B Combo Picker -->
+                    <div class="mb-3">
+                        <label class="text-white-50 small fw-bold text-uppercase mb-2 d-block" style="font-size:0.75rem;">
+                            <i class="bi bi-cup-straw text-warning me-1"></i>Thêm Bắp Nước &amp; Combo
+                        </label>
+                        <div class="d-flex flex-column gap-2" style="max-height:210px;overflow-y:auto;">
+                            @foreach (var combo in activeCombos)
+                            {
+                                <div class="d-flex align-items-center justify-content-between gap-2 p-2 rounded-3 combo-picker-row"
+                                     data-combo-id="@combo.ComboItemId"
+                                     data-combo-name="@combo.Name"
+                                     data-combo-price="@combo.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                     style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+                                    <div style="min-width:0;">
+                                        <div class="text-white fw-semibold small text-truncate">@combo.Name</div>
+                                        <div class="text-warning fw-bold" style="font-size:0.76rem;">@combo.Price.ToString("N0") ₫</div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary px-2 py-0 combo-minus-btn" aria-label="Giảm">-</button>
+                                        <span class="text-white fw-bold font-monospace px-2 small combo-qty-val">0</span>
+                                        <button type="button" class="btn btn-sm btn-outline-warning px-2 py-0 combo-plus-btn" aria-label="Tăng">+</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
 
                 <!-- Payment Method Selector -->
                 <div class="mb-3">
@@ -371,6 +415,7 @@
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="ShowtimeId" value="@(showtime?.ShowtimeId ?? 0)" />
                     <input type="hidden" name="SeatIdsCsv" id="vnpaySeatIdsInput" value="" />
+                    <input type="hidden" name="CombosJson" id="vnpayCombosJsonInput" value="[]" />
                     <input type="hidden" name="PaymentMethod" value="VnPay" />
                     <input type="hidden" name="AgeConfirmed" id="vnpayAgeConfirmedInput" value="@((!needsAgeConfirm).ToString().ToLower())" />
                 </form>
@@ -426,6 +471,8 @@
             var mobileConfirmBtn = document.getElementById('mobileConfirmBtn');
             var vnpayForm = document.getElementById('vnpay-form');
             var vnpaySeatIdsInput = document.getElementById('vnpaySeatIdsInput');
+            var vnpayCombosJsonInput = document.getElementById('vnpayCombosJsonInput');
+            var comboLabel = document.getElementById('selectedComboLabel');
             var vnpayAgeInput = document.getElementById('vnpayAgeConfirmedInput');
             var ageCheckbox = document.getElementById('ageConfirmCheckbox');
             var feedbackEl = document.getElementById('bookingFeedback');
@@ -433,6 +480,52 @@
             var viewport = document.getElementById('seatViewport');
 
             var selectedIds = new Set();
+            var comboCounts = {};
+
+            function getSelectedCombosPayload() {
+                var list = [];
+                document.querySelectorAll('.combo-picker-row').forEach(function (row) {
+                    var cid = parseInt(row.getAttribute('data-combo-id'), 10);
+                    var qty = comboCounts[cid] || 0;
+                    if (qty > 0) {
+                        list.push({
+                            comboItemId: cid,
+                            quantity: qty,
+                            name: row.getAttribute('data-combo-name') || '',
+                            price: parseFloat(row.getAttribute('data-combo-price') || '0')
+                        });
+                    }
+                });
+                return list;
+            }
+
+            document.querySelectorAll('.combo-picker-row').forEach(function (row) {
+                var cid = parseInt(row.getAttribute('data-combo-id'), 10);
+                var qtyEl = row.querySelector('.combo-qty-val');
+                var minusBtn = row.querySelector('.combo-minus-btn');
+                var plusBtn = row.querySelector('.combo-plus-btn');
+
+                if (minusBtn) {
+                    minusBtn.addEventListener('click', function () {
+                        var q = comboCounts[cid] || 0;
+                        if (q > 0) {
+                            comboCounts[cid] = q - 1;
+                            if (qtyEl) qtyEl.textContent = String(comboCounts[cid]);
+                            updateUI();
+                        }
+                    });
+                }
+                if (plusBtn) {
+                    plusBtn.addEventListener('click', function () {
+                        var q = comboCounts[cid] || 0;
+                        if (q < 20) {
+                            comboCounts[cid] = q + 1;
+                            if (qtyEl) qtyEl.textContent = String(comboCounts[cid]);
+                            updateUI();
+                        }
+                    });
+                }
+            });
 
             if (zoomBtn && viewport) {
                 if (window.innerWidth < 768) viewport.classList.add('zoom-fit');
@@ -493,16 +586,28 @@
                 clearOrphanHighlights();
                 var allSeats = collectSeatsData();
                 var chosen = allSeats.filter(function (s) { return selectedIds.has(s.seatId); });
-                var total = chosen.reduce(function (sum, s) { return sum + s.price; }, 0);
+                var seatTotal = chosen.reduce(function (sum, s) { return sum + s.price; }, 0);
+                var combos = getSelectedCombosPayload();
+                var comboTotal = combos.reduce(function (sum, c) { return sum + (c.price * c.quantity); }, 0);
+                var total = seatTotal + comboTotal;
                 var seatNames = chosen.map(function (s) { return s.seatNumber; }).join(', ');
+                var comboText = combos.length
+                    ? combos.map(function (c) { return c.name + ' x' + c.quantity; }).join(', ')
+                    : 'Không chọn';
                 var priceStr = total.toLocaleString('vi-VN') + ' ₫';
 
                 if (seatLabel) seatLabel.textContent = chosen.length ? seatNames : 'Chưa chọn ghế';
                 if (countLabel) countLabel.textContent = chosen.length + ' ghế';
+                if (comboLabel) comboLabel.textContent = comboText;
                 if (priceLabel) priceLabel.textContent = priceStr;
                 if (mobileSeatLabel) mobileSeatLabel.textContent = chosen.length ? seatNames : 'Chưa chọn';
                 if (mobilePriceLabel) mobilePriceLabel.textContent = priceStr;
                 if (vnpaySeatIdsInput) vnpaySeatIdsInput.value = Array.from(selectedIds).join(',');
+                if (vnpayCombosJsonInput) {
+                    vnpayCombosJsonInput.value = JSON.stringify(combos.map(function (c) {
+                        return { comboItemId: c.comboItemId, quantity: c.quantity };
+                    }));
+                }
 
                 if (chosen.length === 0) {
                     if (feedbackEl) feedbackEl.className = 'alert d-none py-2 px-3 small mb-3';
@@ -609,6 +714,9 @@
                         body: JSON.stringify({
                             showtimeId: showtimeId,
                             seatIds: Array.from(selectedIds),
+                            combos: getSelectedCombosPayload().map(function (c) {
+                                return { comboItemId: c.comboItemId, quantity: c.quantity };
+                            }),
                             paymentMethod: 'Cash'
                         })
                     });

@@ -58,6 +58,7 @@ namespace CinemaManagement.Models
         public DateTime? TicketEmailSentAt { get; set; }
 
         public virtual ICollection<Ticket> Tickets { get; set; } = new List<Ticket>();
+        public virtual ICollection<BookingOrderCombo> Combos { get; set; } = new List<BookingOrderCombo>();
         public virtual Payment? Payment { get; set; }
     }
 }

@@ -426,7 +426,9 @@ try
         headers["X-Content-Type-Options"] = "nosniff";
         headers["X-Frame-Options"] = "SAMEORIGIN";
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+        headers["Permissions-Policy"] = context.Request.Path.StartsWithSegments("/Admin/CheckIn", StringComparison.OrdinalIgnoreCase)
+            ? "camera=(self), microphone=(), geolocation=()"
+            : "camera=(), microphone=(), geolocation=()";
         headers["X-Permitted-Cross-Domain-Policies"] = "none";
         headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups";
         headers["Cross-Origin-Resource-Policy"] = "same-origin";

@@ -87,6 +87,8 @@ namespace CinemaManagement.Services
                             .ThenInclude(r => r.Theater)
                     .Include(o => o.Tickets)
                         .ThenInclude(t => t.Seat)
+                    .Include(o => o.Combos)
+                        .ThenInclude(c => c.ComboItem)
                     .FirstOrDefaultAsync(o => o.BookingOrderId == job.BookingOrderId, ct);
 
                 if (order == null || order.Status != StatusConstants.Order.Completed)
@@ -131,6 +133,13 @@ namespace CinemaManagement.Services
                     RoomType = order.Showtime?.Room?.RoomType ?? StatusConstants.RoomType.Standard2D,
                     StartTime = order.Showtime?.StartTime ?? default,
                     SeatLabels = seatLabels,
+                    Combos = order.Combos.Select(c => new OrderComboSummaryDto
+                    {
+                        ComboItemId = c.ComboItemId,
+                        Name = c.ComboItem?.Name ?? $"Combo #{c.ComboItemId}",
+                        Quantity = c.Quantity,
+                        UnitPrice = c.UnitPrice
+                    }).ToList(),
                     TotalAmount = order.TotalAmount,
                     PaymentMethod = order.Payment?.Method ?? StatusConstants.PaymentMethod.VnPay,
                     QrPngBytes = qrPng

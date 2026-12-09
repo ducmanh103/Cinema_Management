@@ -40,6 +40,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 .Include(o => o.Showtime).ThenInclude(s => s.Movie)
                 .Include(o => o.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
                 .Include(o => o.Tickets).ThenInclude(t => t.Seat)
+                .Include(o => o.Combos).ThenInclude(c => c.ComboItem)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(statusFilter) && statusFilter != "All")
@@ -64,6 +65,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                         .Include(o => o.Showtime).ThenInclude(s => s.Movie)
                         .Include(o => o.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
                         .Include(o => o.Tickets).ThenInclude(t => t.Seat)
+                        .Include(o => o.Combos).ThenInclude(c => c.ComboItem)
                         .FirstOrDefaultAsync(o => o.BookingCode == bookingCode);
 
                     if (scannedOrder == null)

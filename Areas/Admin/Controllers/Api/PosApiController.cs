@@ -39,6 +39,7 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
                     order.BookingOrderId,
                     order.BookingCode,
                     order.MovieTitle,
+                    order.AgeRating,
                     order.TheaterName,
                     order.RoomName,
                     order.RoomType,
@@ -48,6 +49,7 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
                     order.CustomerName,
                     order.CustomerEmail,
                     seats = order.Seats.Select(s => new { s.SeatNumber, s.SeatType, s.UnitPrice }),
+                    combos = order.Combos.Select(c => new { c.Name, c.Quantity, c.UnitPrice, c.LineTotal }),
                     qrImageDataUrl = qrBase64
                 });
             }

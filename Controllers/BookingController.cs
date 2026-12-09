@@ -67,6 +67,12 @@ namespace CinemaManagement.Controllers
             ViewBag.ActivePendingOrder = activePending;
             ViewBag.HoldTimeoutMinutes = _bookingOptions.HoldTimeoutMinutes > 0 ? _bookingOptions.HoldTimeoutMinutes : 5;
             ViewBag.MaxSeatsPerOrder = _bookingOptions.MaxSeatsPerOrder > 0 ? _bookingOptions.MaxSeatsPerOrder : 8;
+            ViewBag.ActiveCombos = await _context.ComboItems
+                .AsNoTracking()
+                .Where(c => c.IsActive)
+                .OrderBy(c => c.DisplayOrder)
+                .ThenBy(c => c.ComboItemId)
+                .ToListAsync();
             return View(seats);
         }
 

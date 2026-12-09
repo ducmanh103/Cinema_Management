@@ -310,7 +310,54 @@ namespace CinemaManagement.Data
                         AND (
                             (r.""RoomType"" = 'IMAX' AND s.""Price"" <= 115000)
                             OR (r.""RoomType"" IN ('DolbyAtmos', '3D', '4DX') AND s.""Price"" < (t.""BasePrice"" + r.""PriceSurcharge"" - 15000))
-                        );"
+                        );",
+
+                    // ========== V3 SCHEMA UPGRADE: ComboItems, BookingOrderCombos, MovieReviews ==========
+                    @"CREATE TABLE IF NOT EXISTS ""ComboItems"" (
+                        ""ComboItemId"" SERIAL PRIMARY KEY,
+                        ""Name"" VARCHAR(150) NOT NULL,
+                        ""Description"" VARCHAR(500) NULL,
+                        ""Price"" DECIMAL(18,2) NOT NULL DEFAULT 0,
+                        ""ImageUrl"" VARCHAR(500) NULL,
+                        ""Category"" VARCHAR(30) NOT NULL DEFAULT 'Combo',
+                        ""IsActive"" BOOLEAN NOT NULL DEFAULT TRUE,
+                        ""DisplayOrder"" INT NOT NULL DEFAULT 0
+                    );",
+
+                    @"CREATE TABLE IF NOT EXISTS ""BookingOrderCombos"" (
+                        ""BookingOrderComboId"" SERIAL PRIMARY KEY,
+                        ""BookingOrderId"" INT NOT NULL REFERENCES ""BookingOrders""(""BookingOrderId"") ON DELETE CASCADE,
+                        ""ComboItemId"" INT NOT NULL REFERENCES ""ComboItems""(""ComboItemId"") ON DELETE RESTRICT,
+                        ""Quantity"" INT NOT NULL DEFAULT 1,
+                        ""UnitPrice"" DECIMAL(18,2) NOT NULL DEFAULT 0
+                    );",
+                    @"CREATE INDEX IF NOT EXISTS ""IX_BookingOrderCombos_OrderId"" ON ""BookingOrderCombos""(""BookingOrderId"");",
+
+                    @"DO $$ BEGIN
+                        IF NOT EXISTS (SELECT 1 FROM ""ComboItems"") THEN
+                            INSERT INTO ""ComboItems"" (""Name"", ""Description"", ""Price"", ""Category"", ""IsActive"", ""DisplayOrder"") VALUES
+                            ('Combo Solo (1 Bắp + 1 Nước)', '1 Bắp rang bơ vị truyền thống/caramel + 1 Nước ngọt lớn 32oz', 79000, 'Combo', TRUE, 1),
+                            ('Combo Couple (1 Bắp Lớn + 2 Nước)', '1 Bắp rang bơ lớn + 2 Nước ngọt lớn 32oz dành cho 2 người', 119000, 'Combo', TRUE, 2),
+                            ('Combo IMAX Family (2 Bắp Lớn + 4 Nước)', '2 Bắp rang bơ lớn + 4 Nước ngọt lớn cho gia đình/nhóm bạn', 199000, 'Combo', TRUE, 3),
+                            ('Bắp Rang Bơ Caramel (Lớn)', 'Bắp Mỹ rang bơ phủ caramel giòn thơm cỡ lớn', 55000, 'Popcorn', TRUE, 4),
+                            ('Nước Ngọt Tươi (Pepsi/Coca Lớn)', 'Nước ngọt tươi mát lạnh ly lớn 32oz', 35000, 'Drink', TRUE, 5);
+                        END IF;
+                    END $$;",
+
+                    @"CREATE TABLE IF NOT EXISTS ""MovieReviews"" (
+                        ""ReviewId"" SERIAL PRIMARY KEY,
+                        ""MovieId"" INT NOT NULL REFERENCES ""Movies""(""MovieId"") ON DELETE CASCADE,
+                        ""UserId"" INT NOT NULL REFERENCES ""Users""(""UserId"") ON DELETE CASCADE,
+                        ""BookingOrderId"" INT NULL REFERENCES ""BookingOrders""(""BookingOrderId"") ON DELETE SET NULL,
+                        ""Rating"" INT NOT NULL DEFAULT 5,
+                        ""Comment"" VARCHAR(1000) NULL,
+                        ""IsVerifiedPurchase"" BOOLEAN NOT NULL DEFAULT TRUE,
+                        ""CreatedAt"" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        ""UpdatedAt"" TIMESTAMPTZ NULL,
+                        ""IsHidden"" BOOLEAN NOT NULL DEFAULT FALSE,
+                        CONSTRAINT ""CK_MovieReviews_Rating"" CHECK (""Rating"" >= 1 AND ""Rating"" <= 5)
+                    );",
+                    @"CREATE UNIQUE INDEX IF NOT EXISTS ""UQ_MovieReviews_Movie_User"" ON ""MovieReviews""(""MovieId"", ""UserId"");"
                 };
 
                 foreach (var sql in statements)

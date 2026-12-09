@@ -32,5 +32,6 @@ namespace CinemaManagement.Models
 
         public virtual ICollection<MovieGenre> MovieGenres { get; set; } = new List<MovieGenre>();
         public virtual ICollection<Showtime> Showtimes { get; set; } = new List<Showtime>();
+        public virtual ICollection<MovieReview> Reviews { get; set; } = new List<MovieReview>();
     }
 }

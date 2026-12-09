@@ -26,6 +26,9 @@ namespace CinemaManagement.Data
         public DbSet<Showtime> Showtimes { get; set; }
         public DbSet<PricingRule> PricingRules { get; set; }
         public DbSet<BookingOrder> BookingOrders { get; set; }
+        public DbSet<ComboItem> ComboItems { get; set; }
+        public DbSet<BookingOrderCombo> BookingOrderCombos { get; set; }
+        public DbSet<MovieReview> MovieReviews { get; set; }
         public DbSet<Ticket> Tickets { get; set; }
         public DbSet<Payment> Payments { get; set; }
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
@@ -250,6 +253,49 @@ namespace CinemaManagement.Data
                 .IsUnique()
                 .HasFilter("\"BookingOrderId\" IS NOT NULL")
                 .HasDatabaseName("UQ_Payments_BookingOrderId");
+
+            // ==================== ComboItem & BookingOrderCombo ====================
+            modelBuilder.Entity<BookingOrderCombo>(entity =>
+            {
+                entity.HasOne(c => c.BookingOrder)
+                    .WithMany(o => o.Combos)
+                    .HasForeignKey(c => c.BookingOrderId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(c => c.ComboItem)
+                    .WithMany(i => i.OrderCombos)
+                    .HasForeignKey(c => c.ComboItemId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.Property(c => c.UnitPrice).HasColumnType("decimal(18,2)");
+            });
+
+            modelBuilder.Entity<ComboItem>()
+                .Property(c => c.Price)
+                .HasColumnType("decimal(18,2)");
+
+            // ==================== MovieReview ====================
+            modelBuilder.Entity<MovieReview>(entity =>
+            {
+                entity.HasOne(r => r.Movie)
+                    .WithMany(m => m.Reviews)
+                    .HasForeignKey(r => r.MovieId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(r => r.User)
+                    .WithMany()
+                    .HasForeignKey(r => r.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(r => r.BookingOrder)
+                    .WithMany()
+                    .HasForeignKey(r => r.BookingOrderId)
+                    .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasIndex(r => new { r.MovieId, r.UserId })
+                    .IsUnique()
+                    .HasDatabaseName("UQ_MovieReviews_Movie_User");
+            });
 
             // ==================== Performance & Security Indexes ====================
             modelBuilder.Entity<User>(entity =>

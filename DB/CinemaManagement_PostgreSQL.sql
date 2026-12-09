@@ -11,6 +11,9 @@ SET TIME ZONE 'Asia/Ho_Chi_Minh';
 
 DROP TABLE IF EXISTS "PasswordResetTokens" CASCADE;
 DROP TABLE IF EXISTS "DataProtectionKeys" CASCADE;
+DROP TABLE IF EXISTS "MovieReviews" CASCADE;
+DROP TABLE IF EXISTS "BookingOrderCombos" CASCADE;
+DROP TABLE IF EXISTS "ComboItems" CASCADE;
 DROP TABLE IF EXISTS "Payments" CASCADE;
 DROP TABLE IF EXISTS "Tickets" CASCADE;
 DROP TABLE IF EXISTS "BookingOrders" CASCADE;
@@ -231,6 +234,44 @@ CREATE TABLE "Payments" (
 );
 
 CREATE UNIQUE INDEX "UQ_Payments_BookingOrderId" ON "Payments"("BookingOrderId") WHERE "BookingOrderId" IS NOT NULL;
+
+-- ComboItems (F&B)
+CREATE TABLE "ComboItems" (
+    "ComboItemId"  SERIAL PRIMARY KEY,
+    "Name"         VARCHAR(150)  NOT NULL,
+    "Description"  VARCHAR(500)  NULL,
+    "Price"        DECIMAL(18,2) NOT NULL DEFAULT 0,
+    "ImageUrl"     VARCHAR(500)  NULL,
+    "Category"     VARCHAR(30)   NOT NULL DEFAULT 'Combo',
+    "IsActive"     BOOLEAN       NOT NULL DEFAULT TRUE,
+    "DisplayOrder" INT           NOT NULL DEFAULT 0
+);
+
+-- BookingOrderCombos
+CREATE TABLE "BookingOrderCombos" (
+    "BookingOrderComboId" SERIAL PRIMARY KEY,
+    "BookingOrderId"      INT           NOT NULL REFERENCES "BookingOrders"("BookingOrderId") ON DELETE CASCADE,
+    "ComboItemId"         INT           NOT NULL REFERENCES "ComboItems"("ComboItemId") ON DELETE RESTRICT,
+    "Quantity"            INT           NOT NULL DEFAULT 1,
+    "UnitPrice"           DECIMAL(18,2) NOT NULL DEFAULT 0
+);
+CREATE INDEX "IX_BookingOrderCombos_OrderId" ON "BookingOrderCombos"("BookingOrderId");
+
+-- MovieReviews (Verified purchase)
+CREATE TABLE "MovieReviews" (
+    "ReviewId"           SERIAL PRIMARY KEY,
+    "MovieId"            INT           NOT NULL REFERENCES "Movies"("MovieId") ON DELETE CASCADE,
+    "UserId"             INT           NOT NULL REFERENCES "Users"("UserId") ON DELETE CASCADE,
+    "BookingOrderId"     INT           NULL REFERENCES "BookingOrders"("BookingOrderId") ON DELETE SET NULL,
+    "Rating"             INT           NOT NULL DEFAULT 5,
+    "Comment"            VARCHAR(1000) NULL,
+    "IsVerifiedPurchase" BOOLEAN       NOT NULL DEFAULT TRUE,
+    "CreatedAt"          TIMESTAMPTZ   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "UpdatedAt"          TIMESTAMPTZ   NULL,
+    "IsHidden"           BOOLEAN       NOT NULL DEFAULT FALSE,
+    CONSTRAINT "CK_MovieReviews_Rating" CHECK ("Rating" >= 1 AND "Rating" <= 5)
+);
+CREATE UNIQUE INDEX "UQ_MovieReviews_Movie_User" ON "MovieReviews"("MovieId", "UserId");
 
 -- =======================================================
 -- 3. INDEXES
@@ -463,6 +504,14 @@ BEGIN
         END LOOP;
     END LOOP;
 END $$;
+
+-- Combo Bắp/Nước mặc định
+INSERT INTO "ComboItems" ("Name", "Description", "Price", "Category", "IsActive", "DisplayOrder") VALUES
+('Combo Solo (1 Bắp + 1 Nước)', '1 Bắp rang bơ vị truyền thống/caramel + 1 Nước ngọt lớn 32oz', 79000, 'Combo', TRUE, 1),
+('Combo Couple (1 Bắp Lớn + 2 Nước)', '1 Bắp rang bơ lớn + 2 Nước ngọt lớn 32oz dành cho 2 người', 119000, 'Combo', TRUE, 2),
+('Combo IMAX Family (2 Bắp Lớn + 4 Nước)', '2 Bắp rang bơ lớn + 4 Nước ngọt lớn cho gia đình/nhóm bạn', 199000, 'Combo', TRUE, 3),
+('Bắp Rang Bơ Caramel (Lớn)', 'Bắp Mỹ rang bơ phủ caramel giòn thơm cỡ lớn', 55000, 'Popcorn', TRUE, 4),
+('Nước Ngọt Tươi (Pepsi/Coca Lớn)', 'Nước ngọt tươi mát lạnh ly lớn 32oz', 35000, 'Drink', TRUE, 5);
 
 -- =======================================================
 -- 5. KIỂM TRA NHANH SAU KHI CHẠY

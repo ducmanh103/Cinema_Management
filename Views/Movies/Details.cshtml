@@ -12,7 +12,13 @@
     var ageText = MovieDisplayHelper.GetAgeBadgeTextByRating(Model.AgeRating, Model.Title);
     var ageDesc = MovieDisplayHelper.GetAgeBadgeDescByRating(Model.AgeRating, Model.Title);
     var format = MovieDisplayHelper.GetMovieFormat(Model.Title);
-    var rating = MovieDisplayHelper.GetMovieRating(Model.MovieId).ToString("0.0");
+    int reviewCount = ViewBag.ReviewCount ?? 0;
+    double avgRating = ViewBag.AverageRating ?? 0.0;
+    var reviews = ViewBag.Reviews as List<CinemaManagement.Models.MovieReview> ?? new();
+    bool canReview = ViewBag.CanReview ?? false;
+    var myReview = ViewBag.MyReview as CinemaManagement.Models.MovieReview;
+    bool isAdminRole = User.IsInRole("Admin");
+    var rating = reviewCount > 0 ? avgRating.ToString("0.0") : MovieDisplayHelper.GetMovieRating(Model.MovieId).ToString("0.0");
     var trailerUrl = MovieDisplayHelper.GetTrailerEmbedUrl(Model.Title, Model.TrailerUrl);
     var poster = string.IsNullOrWhiteSpace(Model.PosterUrl)
         ? "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800"
@@ -260,6 +266,139 @@
                 </div>
             </div>
         </div>
+    </div>
+</section>
+
+<!-- Verified Movie Reviews -->
+<section id="verified-reviews" class="py-5" style="background:#070B16;border-top:1px solid rgba(255,255,255,0.08);">
+    <div class="container" style="max-width:1100px;">
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success rounded-4 py-2 px-3 small mb-4">@TempData["Success"]</div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger rounded-4 py-2 px-3 small mb-4">@TempData["Error"]</div>
+        }
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+            <div>
+                <h3 class="text-white fw-bold mb-1" style="font-family:'Space Grotesk',sans-serif;">
+                    <i class="bi bi-star-fill text-warning me-2"></i>Đánh Giá Khán Giả Đã Mua Vé
+                </h3>
+                <p class="text-white-50 small mb-0">Chỉ những tài khoản đã hoàn tất mua vé phim <strong>@Model.Title</strong> mới được phép viết đánh giá.</p>
+            </div>
+            <div class="px-4 py-2 rounded-4 text-end" style="background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.28);">
+                <div class="fw-bolder" style="color:#F5B942;font-size:1.5rem;font-family:'Space Grotesk',sans-serif;">@rating / 5.0</div>
+                <div class="text-white-50 small">@reviewCount đánh giá xác thực</div>
+            </div>
+        </div>
+
+        @if (canReview)
+        {
+            <div class="p-4 rounded-4 mb-4" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.1);">
+                <h5 class="text-white fw-bold mb-3">
+                    <i class="bi bi-patch-check-fill text-success me-2"></i>@(myReview != null ? "Cập nhật đánh giá của bạn" : "Viết đánh giá xác thực")
+                </h5>
+                <form asp-controller="Movies" asp-action="SubmitReview" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="movieId" value="@Model.MovieId" />
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label text-white-50 small fw-semibold">Chấm điểm (1 - 5 sao)</label>
+                            <select name="rating" class="form-select bg-dark text-white border-secondary">
+                                @for (int s = 5; s >= 1; s--)
+                                {
+                                    bool isSel = (myReview?.Rating ?? 5) == s;
+                                    <option value="@s" selected="@isSel">@s sao</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label text-white-50 small fw-semibold">Cảm nhận của bạn</label>
+                            <textarea name="comment" rows="2" maxlength="1000" class="form-control bg-dark text-white border-secondary" placeholder="Chia sẻ trải nghiệm hình ảnh, âm thanh, nội dung phim...">@myReview?.Comment</textarea>
+                        </div>
+                    </div>
+                    <div class="mt-3 text-end">
+                        <button type="submit" class="btn btn-warning text-dark fw-bold px-4 rounded-pill">
+                            @(myReview != null ? "Cập nhật đánh giá" : "Gửi đánh giá xác thực")
+                        </button>
+                    </div>
+                </form>
+            </div>
+        }
+        else
+        {
+            <div class="p-3 px-4 rounded-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2 small"
+                 style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.22);color:#93C5FD;">
+                <span>
+                    <i class="bi bi-shield-lock me-2"></i>
+                    Bạn cần có vé đã thanh toán của phim này để mở khóa chức năng đánh giá.
+                </span>
+                @if (User.Identity?.IsAuthenticated != true)
+                {
+                    <a asp-controller="Account" asp-action="Login" class="btn btn-sm btn-outline-info rounded-pill px-3">Đăng nhập</a>
+                }
+                else
+                {
+                    <a asp-controller="Showtimes" asp-action="Index" asp-route-movieId="@Model.MovieId" class="btn btn-sm btn-outline-info rounded-pill px-3">Đặt vé ngay</a>
+                }
+            </div>
+        }
+
+        @if (!reviews.Any())
+        {
+            <div class="text-center py-5 text-white-50 rounded-4" style="background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.1);">
+                Chưa có đánh giá nào từ khán giả mua vé. Hãy là người đầu tiên đánh giá bộ phim này!
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var r in reviews)
+                {
+                    var author = !string.IsNullOrWhiteSpace(r.User?.FullName) ? r.User!.FullName : (r.User?.Username ?? "Khán giả CinemaHub");
+                    <div class="p-4 rounded-4 @(r.IsHidden ? "opacity-50" : "")" style="background:rgba(13,19,36,0.8);border:1px solid rgba(255,255,255,0.08);">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <strong class="text-white">@author</strong>
+                                <span class="badge rounded-pill px-2 py-1" style="background:rgba(16,185,129,0.15);color:#34D399;font-size:0.72rem;">
+                                    <i class="bi bi-patch-check-fill me-1"></i>Đã mua vé xác thực
+                                </span>
+                                @if (r.IsHidden)
+                                {
+                                    <span class="badge bg-danger bg-opacity-25 text-danger">Đang bị ẩn (Admin)</span>
+                                }
+                            </div>
+                            <div class="d-flex align-items-center gap-3">
+                                <span class="text-warning">
+                                    @for (int i = 1; i <= 5; i++)
+                                    {
+                                        <i class="bi @(i <= r.Rating ? "bi-star-fill" : "bi-star")"></i>
+                                    }
+                                </span>
+                                <span class="text-white-50 small">@r.CreatedAt.ToVietnamTime().ToString("dd/MM/yyyy HH:mm")</span>
+                                @if (isAdminRole)
+                                {
+                                    <form asp-controller="Movies" asp-action="ToggleHideReview" method="post" class="m-0">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="reviewId" value="@r.ReviewId" />
+                                        <input type="hidden" name="movieId" value="@Model.MovieId" />
+                                        <button type="submit" class="btn btn-sm @(r.IsHidden ? "btn-outline-success" : "btn-outline-danger") py-0 px-2">
+                                            @(r.IsHidden ? "Hiện lại" : "Ẩn đánh giá")
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(r.Comment))
+                        {
+                            <p class="text-white-50 mb-0" style="white-space:pre-line;">@r.Comment</p>
+                        }
+                    </div>
+                }
+            </div>
+        }
     </div>
 </section>
 

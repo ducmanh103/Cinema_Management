@@ -85,6 +85,8 @@ services:
       - Telegram__ChatId=${TELEGRAM_ALERT_CHAT_ID:-}
       - Recaptcha__SiteKey=${RECAPTCHA_SITE_KEY:-}
       - Recaptcha__SecretKey=${RECAPTCHA_SECRET_KEY:-}
+      - Security__QrSecret=${QR_HMAC_SECRET:-}
+      - Security__PiiMasterKey=${PII_MASTER_KEY:-}
       - ADMIN_INITIAL_PASSWORD=${ADMIN_INITIAL_PASSWORD:-}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]

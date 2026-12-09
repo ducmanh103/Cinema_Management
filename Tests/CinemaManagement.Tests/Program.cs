@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Web;
+using CinemaManagement.Areas.Admin.Controllers;
 using CinemaManagement.Helpers;
 using CinemaManagement.Models;
 using CinemaManagement.Models.ViewModels;
@@ -26,6 +27,7 @@ internal static class Program
         RunPricingEngineTests();
         RunQrAndVnPaySyncTests();
         RunEmailMimeTests();
+        RunPhase2FeatureTests();
 
         Console.WriteLine();
         Console.WriteLine($"Summary: {_passed} passed, {_failed} failed.");
@@ -427,6 +429,94 @@ internal static class Program
             // Decode HTML part to verify cid reference
             string b64Qr = Convert.ToBase64String(png, Base64FormattingOptions.InsertLineBreaks);
             AssertTrue(mime.Contains(b64Qr), "MIME must contain exact base64 PNG bytes.");
+        });
+    }
+
+    private static void RunPhase2FeatureTests()
+    {
+        Test("Email_02_TicketMimeIncludesCombos", () =>
+        {
+            var png = PureQrCodeGenerator.GeneratePng("CH1|CH-261209-998877|ABCDEF012345", 4);
+            var dto = new TicketEmailDto
+            {
+                BookingOrderId = 2,
+                ToEmail = "buyer@gmail.com",
+                CustomerName = "Trần Thị B",
+                BookingCode = "CH-261209-998877",
+                MovieTitle = "Avatar 3",
+                AgeRating = "T13",
+                TheaterName = "CinemaHub Flagship",
+                RoomName = "Phòng IMAX",
+                RoomType = "IMAX",
+                StartTime = new DateTime(2026, 12, 15, 20, 0, 0),
+                SeatLabels = new List<string> { "D4" },
+                Combos = new List<OrderComboSummaryDto>
+                {
+                    new() { ComboItemId = 1, Name = "Combo Couple", Quantity = 2, UnitPrice = 119000m }
+                },
+                TotalAmount = 423000m,
+                PaymentMethod = "VnPay",
+                QrPngBytes = png
+            };
+
+            string mime = EmailService.BuildTicketConfirmationMime("tickets@cinemahubvn.io.vn", dto.ToEmail, "Test Combo", dto);
+            const string marker = "Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n";
+            int start = mime.IndexOf(marker, StringComparison.Ordinal);
+            AssertTrue(start >= 0, "HTML base64 part marker not found.");
+            start += marker.Length;
+            int end = mime.IndexOf("\r\n--=_CinemaHub_", start, StringComparison.Ordinal);
+            AssertTrue(end > start, "HTML part boundary end not found.");
+
+            string htmlB64 = mime[start..end].Replace("\r", "").Replace("\n", "");
+            string decodedHtml = Encoding.UTF8.GetString(Convert.FromBase64String(htmlB64));
+            AssertTrue(decodedHtml.Contains("Combo Couple x2"), "Decoded email HTML must contain selected combo summary.");
+        });
+
+        Test("Csv_01_NeutralizesFormulaInjection", () =>
+        {
+            AssertEqual("\"'=CMD|'/C calc'!A0\"", RevenueController.CsvSafe("=CMD|'/C calc'!A0"), "Leading '=' must be neutralized.");
+            AssertEqual("\"'+SUM(A1:A2)\"", RevenueController.CsvSafe("+SUM(A1:A2)"), "Leading '+' must be neutralized.");
+            AssertEqual("\"'-1+1\"", RevenueController.CsvSafe("-1+1"), "Leading '-' must be neutralized.");
+            AssertEqual("\"'@evil\"", RevenueController.CsvSafe("@evil"), "Leading '@' must be neutralized.");
+            AssertEqual("\"'	tab\"", RevenueController.CsvSafe("\ttab"), "Leading tab must be neutralized.");
+            AssertEqual("\"Normal \"\"quoted\"\" text line2\"", RevenueController.CsvSafe("Normal \"quoted\" text\r\nline2"),
+                "Quotes must be doubled and CRLF flattened.");
+        });
+
+        Test("Combo_01_OrderDtoResolvesJsonAndTotals", () =>
+        {
+            var dto = new CheckoutOrderDto
+            {
+                ShowtimeId = 10,
+                Combos = new List<OrderComboInputDto>
+                {
+                    new() { ComboItemId = 1, Quantity = 2 },
+                    new() { ComboItemId = 0, Quantity = 5 },
+                    new() { ComboItemId = 2, Quantity = 0 }
+                },
+                CombosJson = "[{\"comboItemId\":1,\"quantity\":15},{\"comboItemId\":3,\"quantity\":3},{\"comboItemId\":-1,\"quantity\":2}]"
+            };
+
+            var resolved = dto.ResolveCombos();
+            AssertEqual(2, resolved.Count, "Only valid positive combo IDs/quantities should resolve.");
+            var c1 = resolved.First(x => x.ComboItemId == 1);
+            var c3 = resolved.First(x => x.ComboItemId == 3);
+            AssertEqual(10, c1.Quantity, "Merged combo quantity must clamp to 10.");
+            AssertEqual(3, c3.Quantity, "Combo 3 quantity mismatch.");
+
+            var summary = new OrderComboSummaryDto { ComboItemId = 3, Name = "Solo", Quantity = 3, UnitPrice = 79000m };
+            AssertEqual(237000m, summary.LineTotal, "OrderComboSummaryDto.LineTotal mismatch.");
+        });
+
+        Test("Review_01_AgeAndReviewModelDefaults", () =>
+        {
+            AssertTrue(StatusConstants.AgeRating.RequiresConfirmation("T18"), "T18 requires age confirmation.");
+            AssertTrue(!StatusConstants.AgeRating.RequiresConfirmation("P"), "P does not require age confirmation.");
+
+            var review = new MovieReview();
+            AssertEqual(5, review.Rating, "Default MovieReview rating must be 5.");
+            AssertTrue(review.IsVerifiedPurchase, "Default IsVerifiedPurchase must be true.");
+            AssertTrue(!review.IsHidden, "Default IsHidden must be false.");
         });
     }
 }

@@ -85,6 +85,9 @@ namespace CinemaManagement.Controllers
 
             [JsonPropertyName("status")]
             public string Status { get; set; } = string.Empty;
+
+            [JsonPropertyName("ageRating")]
+            public string AgeRating { get; set; } = "P";
         }
 
         public class ShowtimeAttachmentDto
@@ -103,6 +106,9 @@ namespace CinemaManagement.Controllers
 
             [JsonPropertyName("roomName")]
             public string RoomName { get; set; } = string.Empty;
+
+            [JsonPropertyName("roomType")]
+            public string RoomType { get; set; } = "Standard2D";
 
             [JsonPropertyName("theaterName")]
             public string TheaterName { get; set; } = string.Empty;
@@ -184,29 +190,55 @@ namespace CinemaManagement.Controllers
                 {
                     isLoggedIn = true;
                     userFullName = User.FindFirst("FullName")?.Value ?? User.Identity?.Name ?? "Khách";
-                    
-                    var tickets = await _dbContext.Tickets
-                        .Include(t => t.Showtime).ThenInclude(s => s.Movie)
-                        .Include(t => t.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
-                        .Include(t => t.Seat)
-                        .Where(t => t.UserId == userId)
-                        .OrderByDescending(t => t.BookingTime)
+
+                    var recentOrders = await _dbContext.BookingOrders
+                        .AsNoTracking()
+                        .Include(o => o.Showtime).ThenInclude(s => s.Movie)
+                        .Include(o => o.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
+                        .Include(o => o.Tickets).ThenInclude(t => t.Seat)
+                        .Include(o => o.Combos).ThenInclude(c => c.ComboItem)
+                        .Where(o => o.UserId == userId)
+                        .OrderByDescending(o => o.CreatedAt)
                         .Take(5)
                         .ToListAsync();
-                        
-                    if (tickets.Any())
+
+                    if (recentOrders.Any())
                     {
                         var ticketsSb = new StringBuilder();
-                        ticketsSb.AppendLine($"Người dùng này đã đăng nhập tên là {userFullName}. Dưới đây là danh sách vé họ đã đặt:");
-                        foreach (var t in tickets)
+                        ticketsSb.AppendLine($"Người dùng này đã đăng nhập tên là {userFullName}. Dưới đây là các đơn đặt vé gần nhất:");
+                        foreach (var o in recentOrders)
                         {
-                            ticketsSb.AppendLine($"- Vé mã #{t.TicketId}: Phim: {t.Showtime.Movie.Title} | Rạp: {t.Showtime.Room.Theater.TheaterName} | Phòng: {t.Showtime.Room.RoomName} | Suất chiếu: {t.Showtime.StartTime:dd/MM/yyyy HH:mm} | Ghế: {t.Seat.SeatNumber} | Trạng thái: {t.Status}");
+                            var seatList = string.Join(", ", o.Tickets.Select(t => t.Seat?.SeatNumber ?? ""));
+                            var comboList = o.Combos.Any() ? " | Combo: " + string.Join(", ", o.Combos.Select(c => $"{c.ComboItem?.Name} x{c.Quantity}")) : "";
+                            ticketsSb.AppendLine($"- Đơn {o.BookingCode}: Phim: {o.Showtime.Movie.Title} | Rạp: {o.Showtime.Room.Theater.TheaterName} | Phòng: {o.Showtime.Room.RoomName} ({o.Showtime.Room.RoomType}) | Suất: {o.Showtime.StartTime:dd/MM/yyyy HH:mm} | Ghế: {seatList}{comboList} | Tổng: {o.TotalAmount:N0}đ | Trạng thái: {o.Status}");
                         }
                         userTicketsContext = ticketsSb.ToString();
                     }
                     else
                     {
-                        userTicketsContext = $"Người dùng này đã đăng nhập tên là {userFullName} nhưng chưa đặt bất kỳ vé nào.";
+                        var tickets = await _dbContext.Tickets
+                            .Include(t => t.Showtime).ThenInclude(s => s.Movie)
+                            .Include(t => t.Showtime).ThenInclude(s => s.Room).ThenInclude(r => r.Theater)
+                            .Include(t => t.Seat)
+                            .Where(t => t.UserId == userId)
+                            .OrderByDescending(t => t.BookingTime)
+                            .Take(5)
+                            .ToListAsync();
+
+                        if (tickets.Any())
+                        {
+                            var ticketsSb = new StringBuilder();
+                            ticketsSb.AppendLine($"Người dùng này đã đăng nhập tên là {userFullName}. Dưới đây là danh sách vé họ đã đặt:");
+                            foreach (var t in tickets)
+                            {
+                                ticketsSb.AppendLine($"- Vé mã #{t.TicketId}: Phim: {t.Showtime.Movie.Title} | Rạp: {t.Showtime.Room.Theater.TheaterName} | Phòng: {t.Showtime.Room.RoomName} | Suất chiếu: {t.Showtime.StartTime:dd/MM/yyyy HH:mm} | Ghế: {t.Seat.SeatNumber} | Trạng thái: {t.Status}");
+                            }
+                            userTicketsContext = ticketsSb.ToString();
+                        }
+                        else
+                        {
+                            userTicketsContext = $"Người dùng này đã đăng nhập tên là {userFullName} nhưng chưa đặt bất kỳ vé nào.";
+                        }
                     }
                 }
 
@@ -228,7 +260,8 @@ namespace CinemaManagement.Controllers
                         Duration = m.Duration,
                         PosterUrl = m.PosterUrl,
                         Genres = m.MovieGenres.Select(mg => mg.Genre.GenreName).ToList(),
-                        Status = m.Status
+                        Status = m.Status,
+                        AgeRating = m.AgeRating
                     }).ToList();
 
                     var matchedMovieIds = matchedMovies.Select(m => m.MovieId).ToList();
@@ -245,6 +278,7 @@ namespace CinemaManagement.Controllers
                             MovieTitle = s.Movie.Title,
                             StartTime = s.StartTime.ToString("HH:mm"),
                             RoomName = s.Room.RoomName,
+                            RoomType = s.Room.RoomType,
                             TheaterName = s.Room.Theater.TheaterName,
                             Price = s.Price
                         }).ToListAsync();
@@ -260,7 +294,8 @@ namespace CinemaManagement.Controllers
                             Duration = m.Duration,
                             PosterUrl = m.PosterUrl,
                             Genres = m.MovieGenres.Select(mg => mg.Genre.GenreName).ToList(),
-                            Status = m.Status
+                            Status = m.Status,
+                            AgeRating = m.AgeRating
                         }).ToListAsync();
                 }
                 else if (normalizedMessage.Contains("phim sap chieu") || normalizedMessage.Contains("sap chieu") || normalizedMessage.Contains("sap ra mat"))
@@ -274,7 +309,8 @@ namespace CinemaManagement.Controllers
                             Duration = m.Duration,
                             PosterUrl = m.PosterUrl,
                             Genres = m.MovieGenres.Select(mg => mg.Genre.GenreName).ToList(),
-                            Status = m.Status
+                            Status = m.Status,
+                            AgeRating = m.AgeRating
                         }).ToListAsync();
                 }
                 else if (normalizedMessage.Contains("lich chieu") || normalizedMessage.Contains("suat chieu") || normalizedMessage.Contains("gio chieu"))
@@ -292,6 +328,7 @@ namespace CinemaManagement.Controllers
                             MovieTitle = s.Movie.Title,
                             StartTime = s.StartTime.ToString("HH:mm"),
                             RoomName = s.Room.RoomName,
+                            RoomType = s.Room.RoomType,
                             TheaterName = s.Room.Theater.TheaterName,
                             Price = s.Price
                         }).ToListAsync();
@@ -380,13 +417,13 @@ namespace CinemaManagement.Controllers
             // 1. Lấy phim đang chiếu
             var nowShowing = await _dbContext.Movies
                 .Where(m => m.Status == "Now Showing")
-                .Select(m => new MovieContextInfo { Title = m.Title, Duration = m.Duration, Description = m.Description })
+                .Select(m => new MovieContextInfo { Title = m.Title, Duration = m.Duration, AgeRating = m.AgeRating, Description = m.Description })
                 .ToListAsync();
 
             // 2. Lấy phim sắp chiếu
             var comingSoon = await _dbContext.Movies
                 .Where(m => m.Status == "Coming Soon")
-                .Select(m => new MovieContextInfo { Title = m.Title, Duration = m.Duration, Description = m.Description })
+                .Select(m => new MovieContextInfo { Title = m.Title, Duration = m.Duration, AgeRating = m.AgeRating, Description = m.Description })
                 .ToListAsync();
 
             // 3. Lấy suất chiếu hôm nay
@@ -399,6 +436,7 @@ namespace CinemaManagement.Controllers
                 {
                     MovieTitle = s.Movie.Title,
                     RoomName = s.Room.RoomName,
+                    RoomType = s.Room.RoomType,
                     TheaterName = s.Room.Theater.TheaterName,
                     StartTime = s.StartTime.ToString("HH:mm"),
                     Price = s.Price
@@ -461,13 +499,13 @@ namespace CinemaManagement.Controllers
                     ? "Không có mô tả." 
                     : movie.Description.Replace('\r', ' ').Replace('\n', ' ').Replace('<', ' ').Replace('>', ' ').Trim();
                 if (cleanDesc.Length > 150) cleanDesc = cleanDesc[..150] + "...";
-                systemInstruction.AppendLine($"- {movie.Title} (Thời lượng: {movie.Duration} phút) - Mô tả: {cleanDesc}");
+                systemInstruction.AppendLine($"- {movie.Title} [{movie.AgeRating}] (Thời lượng: {movie.Duration} phút) - Mô tả: {cleanDesc}");
             }
 
             systemInstruction.AppendLine("\nDanhSachPhimSapChieu:");
             foreach (var movie in context.ComingSoon)
             {
-                systemInstruction.AppendLine($"- {movie.Title} (Thời lượng: {movie.Duration} phút)");
+                systemInstruction.AppendLine($"- {movie.Title} [{movie.AgeRating}] (Thời lượng: {movie.Duration} phút)");
             }
 
             systemInstruction.AppendLine("\nLichChieuHomNay:");
@@ -475,7 +513,7 @@ namespace CinemaManagement.Controllers
             {
                 foreach (var st in context.TodayShowtimes)
                 {
-                    systemInstruction.AppendLine($"- Phim: {st.MovieTitle} | Rạp: {st.TheaterName} | Phòng: {st.RoomName} | Suất: {st.StartTime} | Giá vé: {st.Price:N0} VNĐ");
+                    systemInstruction.AppendLine($"- Phim: {st.MovieTitle} | Rạp: {st.TheaterName} | Phòng: {st.RoomName} ({st.RoomType}) | Suất: {st.StartTime} | Giá vé cơ sở: {st.Price:N0} VNĐ");
                 }
             }
             else
@@ -484,11 +522,9 @@ namespace CinemaManagement.Controllers
             }
 
             systemInstruction.AppendLine("\nThongTinChinhSach:");
-            systemInstruction.AppendLine("- Địa chỉ: 235 Hoàng Quốc Việt, Cổ Nhuế, Bắc Từ Liêm, Hà Nội.");
-            systemInstruction.AppendLine("- Hotline hỗ trợ: 0344 596 643 | Email: ducmanh2005vt@gmail.com");
-            systemInstruction.AppendLine("- Giá vé: Ghế thường 60.000đ - 75.000đ; VIP 85.000đ - 90.000đ.");
-            systemInstruction.AppendLine("- Thanh toán trực tuyến: VNPay.");
-            systemInstruction.AppendLine("- Chính sách: Giữ ghế tối đa 15 phút trước khi hoàn tất thanh toán. Vé mua thành công lưu trong mục 'Lịch sử đặt vé'.");
+            systemInstruction.AppendLine("- Giá vé thay đổi theo cụm rạp (Flagship/Standard/Regional), định dạng phòng (Standard2D, 3D, DolbyAtmos, IMAX), khung giờ và hạng ghế (VIP +15k-20k, Couple +25k/ghế).");
+            systemInstruction.AppendLine("- Thanh toán trực tuyến: VNPay (hỗ trợ Combo bắp nước kèm vé, gửi vé QR về Gmail).");
+            systemInstruction.AppendLine("- Chính sách: Giữ ghế tối đa 5 phút ở bước thanh toán (1 tài khoản giữ tối đa 1 đơn Pending); không để trống 1 ghế lẻ sát biên hoặc ở giữa; vé đã thanh toán hiển thị trong 'Ví Vé Điện Tử'.");
             systemInstruction.AppendLine("</context_data>");
 
             // Chuẩn bị payload body cho Gemini API
@@ -943,6 +979,7 @@ namespace CinemaManagement.Controllers
         {
             public string Title { get; set; } = string.Empty;
             public int Duration { get; set; }
+            public string AgeRating { get; set; } = "P";
             public string? Description { get; set; }
         }
 
@@ -950,6 +987,7 @@ namespace CinemaManagement.Controllers
         {
             public string MovieTitle { get; set; } = string.Empty;
             public string RoomName { get; set; } = string.Empty;
+            public string RoomType { get; set; } = "Standard2D";
             public string TheaterName { get; set; } = string.Empty;
             public string StartTime { get; set; } = string.Empty;
             public decimal Price { get; set; }
