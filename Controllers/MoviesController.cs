@@ -40,13 +40,12 @@ namespace CinemaManagement.Controllers
 
             ViewBag.Genres = movie.MovieGenres.Select(mg => mg.Genre.GenreName).ToList();
 
-            bool isAdminUser = User.IsInRole("Admin");
             int? currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null;
 
             var reviews = await _context.MovieReviews
                 .AsNoTracking()
                 .Include(r => r.User)
-                .Where(r => r.MovieId == id && (isAdminUser || !r.IsHidden))
+                .Where(r => r.MovieId == id && !r.IsHidden)
                 .OrderByDescending(r => r.CreatedAt)
                 .ToListAsync();
 

@@ -30,16 +30,35 @@
     .sm-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; justify-content: flex-start; }
     .sm-row-lbl { width: 26px; text-align: center; font-weight: 800; color: #94a3b8; font-size: 0.82rem; flex-shrink: 0; }
     .sm-cell {
-        width: 44px; height: 38px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18);
-        background: rgba(255,255,255,0.06); color: #f8fafc; font-size: 0.72rem; font-weight: 700;
+        width: 44px; height: 38px; border-radius: 9px 9px 5px 5px;
+        border: 1px solid rgba(255,255,255,0.18); border-top: 3px solid rgba(255,255,255,0.34);
+        background: #2B2F3C; color: #f8fafc; font-size: 0.72rem; font-weight: 700;
         display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
         cursor: pointer; user-select: none; transition: transform .12s ease; flex-shrink: 0;
+        position: relative; padding-bottom: 3px;
+    }
+    .sm-cell:not([data-aisle="true"])::after {
+        content: ""; position: absolute; left: 5px; right: 5px; bottom: 3px; height: 2.5px;
+        border-radius: 999px; background: rgba(255,255,255,0.2); pointer-events: none;
     }
     .sm-cell:hover { transform: scale(1.06); }
-    .sm-cell[data-type="VIP"] { background: rgba(245,185,66,0.18); border-color: #f5b942; color: #f5b942; }
-    .sm-cell[data-type="Couple"] { background: rgba(236,72,153,0.2); border-color: #ec4899; color: #f9a8d4; }
-    .sm-cell[data-status="Maintenance"] { background: rgba(239,68,68,0.18); border-color: #ef4444; color: #fca5a5; }
-    .sm-cell[data-aisle="true"] { background: transparent; border: 1px dashed rgba(255,255,255,0.16); color: #64748b; }
+    .sm-cell[data-type="VIP"] { background: rgba(245,185,66,0.16); border-color: rgba(245,185,66,0.75); border-top-color: #f5b942; color: #fde68a; }
+    .sm-cell[data-type="Couple"] { background: rgba(236,72,153,0.2); border-color: rgba(236,72,153,0.75); border-top-color: #f472b6; color: #fbcfe8; }
+    .sm-cell.sm-couple-left { border-top-right-radius: 3px; border-bottom-right-radius: 3px; margin-right: -4px; }
+    .sm-cell.sm-couple-right { border-top-left-radius: 3px; border-bottom-left-radius: 3px; border-left-style: dashed; border-left-color: rgba(244,114,182,0.45); }
+    .sm-cell[data-status="Maintenance"] { background: rgba(239,68,68,0.16); border-color: #ef4444; border-top-color: #f87171; color: #fca5a5; }
+    .sm-cell[data-aisle="true"] { background: transparent; border: 1px dashed rgba(255,255,255,0.16); color: #64748b; border-radius: 8px; padding-bottom: 0; }
+    .sm-screen-arc {
+        max-width: 500px; height: 12px; margin: 0 auto;
+        border-top: 3.5px solid #f1f5f9; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+        box-shadow: 0 -3px 16px rgba(255,255,255,0.3);
+    }
+    .sm-screen-beam {
+        max-width: 490px; height: 30px; margin: -4px auto 0;
+        background: linear-gradient(180deg, rgba(248,250,252,0.14), transparent);
+        clip-path: polygon(6% 0%, 94% 0%, 100% 100%, 0% 100%);
+        pointer-events: none;
+    }
     @@media (max-width: 575.98px) {
         .sm-tool-btn { padding: 7px 10px; font-size: 0.78rem; }
         .sm-row { gap: 4px; margin-bottom: 5px; }
@@ -88,8 +107,9 @@
             </div>
 
             <div class="text-center mb-3">
-                <div class="mx-auto mb-1" style="max-width:460px;height:8px;border-radius:999px;background:linear-gradient(90deg,transparent,#38bdf8,#ffffff,#38bdf8,transparent);"></div>
-                <div class="text-white-50 small fw-bold" style="letter-spacing:0.2em;">MÀN HÌNH CHIẾU</div>
+                <div class="sm-screen-arc"></div>
+                <div class="sm-screen-beam"></div>
+                <div class="text-white-50 small fw-bold" style="margin-top:-20px;letter-spacing:0.24em;">S C R E E N • MÀN HÌNH CHIẾU</div>
             </div>
 
             <div class="sm-grid-wrap">
@@ -136,6 +156,7 @@
                                     }
                                 </div>
                             }
+                            <span class="sm-row-lbl">@rowChar</span>
                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1 flex-shrink-0 text-nowrap js-apply-row" data-row="@r" title="Áp dụng công cụ cho cả hàng @rowChar">Hàng @rowChar</button>
                         </div>
                     }
@@ -256,6 +277,26 @@
                 document.getElementById('statVip').textContent = vip;
                 document.getElementById('statCouple').textContent = couple;
                 document.getElementById('statMaint').textContent = maint;
+                refreshCoupleVisuals();
+            }
+
+            function refreshCoupleVisuals() {
+                document.querySelectorAll('.sm-row').forEach(function (rowEl) {
+                    var cells = Array.from(rowEl.querySelectorAll('.sm-cell'))
+                        .sort(function (a, b) { return parseInt(a.dataset.col, 10) - parseInt(b.dataset.col, 10); });
+                    for (var i = 0; i < cells.length; i++) {
+                        cells[i].classList.remove('sm-couple-left', 'sm-couple-right');
+                        var grp = cells[i].dataset.couple;
+                        if (!grp || cells[i].dataset.aisle === 'true') continue;
+                        var next = cells[i + 1];
+                        var prev = cells[i - 1];
+                        if (next && next.dataset.couple === grp && next.dataset.aisle !== 'true') {
+                            cells[i].classList.add('sm-couple-left');
+                        } else if (prev && prev.dataset.couple === grp && prev.dataset.aisle !== 'true') {
+                            cells[i].classList.add('sm-couple-right');
+                        }
+                    }
+                });
             }
 
             function applyToolToCell(cell, tool) {

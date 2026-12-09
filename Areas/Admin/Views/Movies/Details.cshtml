@@ -1,7 +1,24 @@
 @model CinemaManagement.Models.Movie
+@using CinemaManagement.Helpers
 @{
     ViewData["Title"] = "Chi Tiết Phim: " + Model.Title;
     var genres = ViewBag.Genres as IEnumerable<string> ?? Enumerable.Empty<string>();
+    var reviews = ViewBag.Reviews as List<CinemaManagement.Models.MovieReview> ?? new();
+}
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show rounded-4 py-2 px-3 small mb-3 mx-auto" style="max-width:980px;" role="alert">
+        <i class="bi bi-check-circle-fill me-1"></i> @TempData["Success"]
+        <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show rounded-4 py-2 px-3 small mb-3 mx-auto" style="max-width:980px;" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i> @TempData["Error"]
+        <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
 }
 
 <div class="adm-card mx-auto" style="max-width:980px;">
@@ -93,4 +110,61 @@
             </div>
         </div>
     </div>
+</div>
+
+<div class="adm-card mx-auto mt-4" style="max-width:980px;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h5 class="text-white fw-bold mb-1"><i class="bi bi-chat-square-quote text-warning me-2"></i>Kiểm Duyệt Đánh Giá Khán Giả (@reviews.Count)</h5>
+            <p class="text-white-50 small mb-0">Ẩn hoặc hiển thị lại đánh giá từ khán giả đã mua vé xem phim.</p>
+        </div>
+    </div>
+
+    @if (!reviews.Any())
+    {
+        <div class="text-center py-4 text-white-50 small rounded-3" style="background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.12);">
+            Chưa có đánh giá nào cho bộ phim này.
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-2">
+            @foreach (var r in reviews)
+            {
+                var author = !string.IsNullOrWhiteSpace(r.User?.FullName) ? r.User!.FullName : (r.User?.Username ?? "Khán giả");
+                <div class="p-3 rounded-3 @(r.IsHidden ? "opacity-75" : "")" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <strong class="text-white small">@author</strong>
+                            <span class="text-warning small">
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    <i class="bi @(i <= r.Rating ? "bi-star-fill" : "bi-star")"></i>
+                                }
+                            </span>
+                            @if (r.IsHidden)
+                            {
+                                <span class="badge bg-danger bg-opacity-25 text-danger">Đang bị ẩn</span>
+                            }
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="text-white-50 small">@r.CreatedAt.ToVietnamTime().ToString("dd/MM/yyyy HH:mm")</span>
+                            <form asp-area="Admin" asp-controller="Movies" asp-action="ToggleHideReview" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="reviewId" value="@r.ReviewId" />
+                                <input type="hidden" name="movieId" value="@Model.MovieId" />
+                                <button type="submit" class="btn btn-sm @(r.IsHidden ? "btn-outline-success" : "btn-outline-danger") py-0 px-2">
+                                    @(r.IsHidden ? "Hiện lại" : "Ẩn đánh giá")
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(r.Comment))
+                    {
+                        <p class="text-white-50 small mb-0" style="white-space:pre-line;">@r.Comment</p>
+                    }
+                </div>
+            }
+        </div>
+    }
 </div>

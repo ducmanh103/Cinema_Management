@@ -147,6 +147,8 @@ namespace CinemaManagement.Helpers
             if (!string.IsNullOrWhiteSpace(directTrailerUrl))
             {
                 var normalized = NormalizeYouTubeEmbedUrl(directTrailerUrl);
+                if (normalized.Contains("I10q6fj4n3U", StringComparison.OrdinalIgnoreCase))
+                    return "https://www.youtube.com/embed/kVrqfYjkTdQ";
                 if (!string.IsNullOrWhiteSpace(normalized))
                     return normalized;
             }
@@ -222,7 +224,7 @@ namespace CinemaManagement.Helpers
 
             // 17. Titanic
             if (t.Contains("titanic"))
-                return "https://www.youtube.com/embed/I10q6fj4n3U";
+                return "https://www.youtube.com/embed/kVrqfYjkTdQ";
 
             // 18. Chiến Binh Báo Đen: Wakanda Bất Diệt (Black Panther: Wakanda Forever)
             if (t.Contains("báo đen") || t.Contains("wakanda") || t.Contains("black panther"))

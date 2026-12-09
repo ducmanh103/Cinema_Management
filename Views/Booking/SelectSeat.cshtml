@@ -15,7 +15,12 @@
         .OrderBy(g => g.Key)
         .ToList();
 
-    bool isStaffOrAdmin = User.IsInRole("Admin") || User.IsInRole("Staff");
+    int totalActiveSeats = seats.Count(s => s.Status == "Active");
+    int availableSeatCount = seats.Count(s => s.SeatState == "Available");
+    decimal? stdPrice = seats.FirstOrDefault(s => s.SeatType == "Standard")?.Price;
+    decimal? vipPrice = seats.FirstOrDefault(s => s.SeatType == "VIP")?.Price;
+    decimal? coupleSeatPrice = seats.FirstOrDefault(s => s.SeatType == "Couple")?.Price;
+
     var activePending = ViewBag.ActivePendingOrder as BookingOrderDto;
     int holdMinutes = ViewBag.HoldTimeoutMinutes ?? 5;
     int maxSeats = ViewBag.MaxSeatsPerOrder ?? 8;
@@ -33,55 +38,60 @@
 
 <style>
     :root {
-        --bk-bg: #070913;
-        --bk-surface: rgba(15, 21, 38, 0.9);
-        --bk-surface-soft: rgba(255, 255, 255, 0.04);
-        --bk-border: rgba(255, 255, 255, 0.1);
-        --bk-accent: #FF2E55;
-        --bk-accent-2: #FF6B35;
-        --bk-gold: #F5B942;
-        --bk-cyan: #38BDF8;
-        --bk-emerald: #34D399;
+        --lt-bg: #0D0E12;
+        --lt-hall: #15161C;
+        --lt-surface: #1E2029;
+        --lt-surface-soft: rgba(255, 255, 255, 0.04);
+        --lt-border: rgba(255, 255, 255, 0.09);
+        --lt-red: #DA291C;
+        --lt-red-bright: #F0382B;
+        --lt-red-glow: rgba(218, 41, 28, 0.36);
+        --lt-gold: #F5B942;
+        --lt-rose: #EC4899;
+        --lt-rose-soft: #F472B6;
+        --lt-slate-seat: #2B2F3C;
+        --lt-booked: #23252E;
+        --lt-amber: #F59E0B;
+        --lt-emerald: #34D399;
     }
 
-    .bk-stage {
+    .lt-stage {
         min-height: 100vh;
-        padding: 20px 0 132px;
+        padding: 18px 0 138px;
         background:
-            radial-gradient(circle at 50% -10%, rgba(255, 46, 85, 0.12), transparent 46%),
-            radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.07), transparent 45%),
-            var(--bk-bg);
+            radial-gradient(ellipse 75% 40% at 50% 0%, rgba(218, 41, 28, 0.12), transparent 65%),
+            radial-gradient(ellipse 50% 35% at 85% 25%, rgba(245, 185, 66, 0.05), transparent 60%),
+            var(--lt-bg);
         position: relative;
     }
 
-    .bk-container {
-        max-width: 1280px;
+    .lt-container {
+        max-width: 1240px;
         margin: 0 auto;
-        padding: 0 18px;
+        padding: 0 16px;
     }
 
-    /* Keep floating chatbot trigger clear of bottom action bar */
     #chatbot-trigger {
-        bottom: 102px !important;
+        bottom: 108px !important;
         transition: bottom 0.25s ease, transform 0.2s ease;
     }
 
-    /* ── Header Hero ── */
-    .bk-hero-bar {
+    /* ── Top Showtime Bar ── */
+    .lt-hero-bar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
-        padding: 16px 20px;
-        border-radius: 20px;
-        background: var(--bk-surface);
-        border: 1px solid var(--bk-border);
-        backdrop-filter: blur(18px);
-        margin-bottom: 16px;
+        gap: 14px;
+        padding: 14px 18px;
+        border-radius: 16px;
+        background: var(--lt-hall);
+        border: 1px solid var(--lt-border);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+        margin-bottom: 14px;
     }
 
-    .bk-hero-movie {
+    .lt-hero-movie {
         display: flex;
         align-items: center;
         gap: 14px;
@@ -89,520 +99,895 @@
         flex: 1 1 320px;
     }
 
-    .bk-hero-poster {
-        width: 54px;
-        height: 76px;
-        border-radius: 10px;
+    .lt-hero-poster {
+        width: 52px;
+        height: 74px;
+        border-radius: 9px;
         object-fit: cover;
         flex-shrink: 0;
         border: 1px solid rgba(255, 255, 255, 0.14);
-        background: #0f172a;
+        background: #181920;
     }
 
-    .bk-hero-meta {
-        min-width: 0;
-    }
+    .lt-hero-meta { min-width: 0; }
 
-    .bk-hero-title {
+    .lt-hero-title {
         font-family: 'Space Grotesk', sans-serif;
-        font-size: clamp(1.12rem, 2.2vw, 1.55rem);
+        font-size: clamp(1.06rem, 2vw, 1.42rem);
         font-weight: 800;
         color: #fff;
         margin: 0 0 4px;
         line-height: 1.25;
     }
 
-    /* ── 3-Step Funnel Stepper ── */
-    .bk-stepper {
+    .lt-avail-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 0.82rem;
+        color: #e2e8f0;
+        white-space: nowrap;
+    }
+
+    .lt-avail-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #22c55e;
+        box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+    }
+
+    /* ── Lotte 3-Step Funnel Bar ── */
+    .lt-stepper {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 10px;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
     }
 
-    .bk-step-btn {
+    .lt-step-btn {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 12px 14px;
-        border-radius: 16px;
-        background: rgba(15, 21, 38, 0.65);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        color: #94A3B8;
+        gap: 11px;
+        padding: 11px 14px;
+        border-radius: 14px;
+        background: var(--lt-hall);
+        border: 1px solid var(--lt-border);
+        color: #94a3b8;
         text-align: left;
         cursor: pointer;
         transition: all 0.2s ease;
-        min-width: 0;
     }
 
-    .bk-step-btn:disabled {
+    .lt-step-btn:disabled {
+        opacity: 0.45;
         cursor: not-allowed;
-        opacity: 0.55;
     }
 
-    .bk-step-btn.is-active {
-        background: linear-gradient(135deg, rgba(255, 46, 85, 0.18), rgba(255, 107, 53, 0.12));
-        border-color: rgba(255, 46, 85, 0.65);
+    .lt-step-btn.is-active {
+        background: linear-gradient(135deg, rgba(218, 41, 28, 0.2), rgba(218, 41, 28, 0.06));
+        border-color: var(--lt-red);
         color: #fff;
-        box-shadow: 0 8px 24px rgba(255, 46, 85, 0.16);
+        box-shadow: 0 6px 20px rgba(218, 41, 28, 0.18);
     }
 
-    .bk-step-btn.is-done {
-        background: rgba(16, 185, 129, 0.1);
-        border-color: rgba(16, 185, 129, 0.4);
-        color: #E2E8F0;
+    .lt-step-btn.is-done {
+        background: rgba(34, 197, 94, 0.08);
+        border-color: rgba(34, 197, 94, 0.35);
+        color: #cbd5e1;
     }
 
-    .bk-step-num {
+    .lt-step-num {
         width: 30px;
         height: 30px;
-        border-radius: 999px;
+        border-radius: 9px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        font-family: 'Space Grotesk', sans-serif;
         font-weight: 800;
-        font-size: 0.85rem;
+        font-size: 0.84rem;
+        background: rgba(255, 255, 255, 0.07);
+        color: #cbd5e1;
         flex-shrink: 0;
-        background: rgba(255, 255, 255, 0.08);
-        color: inherit;
     }
 
-    .bk-step-btn.is-active .bk-step-num {
-        background: linear-gradient(135deg, var(--bk-accent), var(--bk-accent-2));
+    .lt-step-btn.is-active .lt-step-num {
+        background: var(--lt-red);
         color: #fff;
     }
 
-    .bk-step-btn.is-done .bk-step-num {
-        background: #10B981;
+    .lt-step-btn.is-done .lt-step-num {
+        background: #22c55e;
         color: #052e16;
     }
 
-    .bk-step-text {
+    .lt-step-text {
+        display: flex;
+        flex-direction: column;
         min-width: 0;
     }
 
-    .bk-step-label {
-        font-weight: 700;
-        font-size: 0.88rem;
+    .lt-step-label {
+        font-weight: 800;
+        font-size: 0.84rem;
+        letter-spacing: 0.03em;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        display: block;
     }
 
-    .bk-step-sub {
+    .lt-step-sub {
         font-size: 0.72rem;
-        color: #94A3B8;
+        color: #94a3b8;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        display: block;
     }
 
     /* ── Step Panels ── */
-    .bk-step-panel {
-        display: none;
-    }
+    .lt-step-panel { display: none; }
+    .lt-step-panel.is-visible { display: block; animation: ltFadeUp 0.22s ease; }
 
-    .bk-step-panel.is-visible {
-        display: block;
-        animation: bkFadeIn 0.22s ease;
-    }
-
-    @@keyframes bkFadeIn {
+    @@keyframes ltFadeUp {
         from { opacity: 0; transform: translateY(6px); }
         to { opacity: 1; transform: translateY(0); }
     }
 
-    /* ── Step 1: Auditorium ── */
-    .bk-auditorium-card {
-        padding: 24px 22px;
-        border-radius: 24px;
-        background: var(--bk-surface);
-        border: 1px solid var(--bk-border);
-        backdrop-filter: blur(20px);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    /* ── Lotte Auditorium Hall Card ── */
+    .lt-hall-card {
+        background: var(--lt-hall);
+        border: 1px solid var(--lt-border);
+        border-radius: 20px;
+        padding: 20px 22px 24px;
+        box-shadow: 0 22px 60px rgba(0, 0, 0, 0.52);
+        position: relative;
+        overflow: hidden;
     }
 
-    .bk-auditorium-toolbar {
+    .lt-hall-toolbar {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        margin-bottom: 22px;
+        margin-bottom: 18px;
         padding-bottom: 14px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     }
 
-    .bk-screen-wrap {
+    .lt-inspector-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: var(--lt-surface);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 0.8rem;
+        color: #cbd5e1;
+        min-height: 34px;
+    }
+
+    .lt-zoom-group {
+        display: inline-flex;
+        align-items: center;
+        background: #0b0c10;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        padding: 3px;
+        gap: 2px;
+    }
+
+    .lt-zoom-btn {
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 0.74rem;
+        font-weight: 700;
+        padding: 5px 11px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .lt-zoom-btn.is-active {
+        background: var(--lt-red);
+        color: #fff;
+    }
+
+    .lt-clear-btn {
+        border: 1px solid rgba(248, 113, 113, 0.35);
+        background: rgba(239, 68, 68, 0.12);
+        color: #fca5a5;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 6px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .lt-clear-btn:hover {
+        background: rgba(239, 68, 68, 0.22);
+        color: #fff;
+    }
+
+    /* ── Guest Quantity Selector (Lotte Step 1A) ── */
+    .lt-qty-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px 16px;
+        padding: 13px 16px;
+        margin-bottom: 18px;
+        border-radius: 14px;
+        background: var(--lt-surface);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .lt-qty-info {
+        min-width: 190px;
+    }
+
+    .lt-qty-title {
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 0.9rem;
+        font-weight: 800;
+        color: #fff;
+        margin: 0 0 2px;
+    }
+
+    .lt-qty-hint {
+        font-size: 0.74rem;
+        color: #94a3b8;
+        margin: 0;
+    }
+
+    .lt-qty-picker {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .lt-guest-pills {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        background: #0d0e12;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        padding: 3px;
+    }
+
+    .lt-guest-btn {
+        min-width: 31px;
+        height: 30px;
+        padding: 0 8px;
+        border: none;
+        border-radius: 7px;
+        background: transparent;
+        color: #cbd5e1;
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.14s ease;
+    }
+
+    .lt-guest-btn:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.09);
+        color: #fff;
+    }
+
+    .lt-guest-btn.is-active {
+        background: var(--lt-red);
+        color: #fff;
+        box-shadow: 0 3px 10px var(--lt-red-glow);
+    }
+
+    .lt-guest-btn:disabled {
+        opacity: 0.28;
+        cursor: not-allowed;
+    }
+
+    .lt-guest-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #0d0e12;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        padding: 3px 6px;
+    }
+
+    .lt-step-circle {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.14s ease;
+    }
+
+    .lt-step-circle:hover:not(:disabled) {
+        background: var(--lt-red);
+    }
+
+    .lt-step-circle:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+    }
+
+    .lt-qty-progress {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 13px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        white-space: nowrap;
+        border: 1px solid transparent;
+    }
+
+    .lt-qty-progress.is-idle {
+        background: rgba(148, 163, 184, 0.12);
+        border-color: rgba(148, 163, 184, 0.25);
+        color: #cbd5e1;
+    }
+
+    .lt-qty-progress.is-partial {
+        background: rgba(245, 185, 66, 0.14);
+        border-color: rgba(245, 185, 66, 0.45);
+        color: #fde68a;
+    }
+
+    .lt-qty-progress.is-complete {
+        background: rgba(34, 197, 94, 0.14);
+        border-color: rgba(34, 197, 94, 0.45);
+        color: #86efac;
+    }
+
+    /* ── Locked Auditorium Overlay ── */
+    .lt-map-shell {
         position: relative;
+        border-radius: 16px;
+    }
+
+    .lt-map-shell.is-locked {
+        min-height: 240px;
+    }
+
+    .lt-map-shell.is-locked .lt-seat-viewport,
+    .lt-map-shell.is-locked .lt-screen-stage {
+        filter: blur(1.5px);
+        opacity: 0.48;
+        pointer-events: none;
+        user-select: none;
+    }
+
+    .lt-map-lock-overlay {
+        display: none;
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        border-radius: 16px;
+        background: rgba(13, 14, 18, 0.72);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
         text-align: center;
-        margin-bottom: 28px;
     }
 
-    .bk-screen-arc {
-        max-width: 660px;
+    .lt-map-shell.is-locked .lt-map-lock-overlay {
+        display: flex;
+    }
+
+    .lt-lock-card {
+        max-width: 440px;
+        width: 100%;
+        padding: 20px 18px;
+        border-radius: 16px;
+        background: rgba(26, 28, 36, 0.96);
+        border: 1px solid rgba(218, 41, 28, 0.45);
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+    }
+
+    .lt-quick-start-btn {
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.06);
+        color: #fff;
+        font-size: 0.8rem;
+        font-weight: 700;
+        padding: 7px 14px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .lt-quick-start-btn:hover:not(:disabled) {
+        background: var(--lt-red);
+        border-color: var(--lt-red);
+        transform: translateY(-1px);
+    }
+
+    .lt-quick-start-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+    }
+
+    /* ── Lotte Perspective Screen & Light Beam ── */
+    .lt-screen-stage {
+        position: relative;
+        max-width: 720px;
+        margin: 0 auto 24px;
+        padding-top: 6px;
+        text-align: center;
+    }
+
+    .lt-hall-markers {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        color: #64748b;
+        text-transform: uppercase;
+        margin-bottom: 6px;
+        padding: 0 8px;
+    }
+
+    .lt-hall-marker {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .lt-screen-arc {
         height: 14px;
-        margin: 0 auto 10px;
+        width: 90%;
+        margin: 0 auto;
+        border-top: 4px solid #f1f5f9;
         border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-        background: linear-gradient(90deg, transparent 0%, rgba(255, 46, 85, 0.55) 20%, #ffffff 50%, rgba(56, 189, 248, 0.55) 80%, transparent 100%);
-        box-shadow: 0 12px 38px rgba(255, 46, 85, 0.35);
+        box-shadow: 0 -4px 18px rgba(255, 255, 255, 0.35);
+        position: relative;
+        z-index: 2;
     }
 
-    .bk-screen-caption {
+    .lt-screen-beam {
+        width: 88%;
+        height: 52px;
+        margin: -6px auto 0;
+        background: linear-gradient(180deg, rgba(248, 250, 252, 0.16) 0%, rgba(218, 41, 28, 0.04) 45%, transparent 100%);
+        clip-path: polygon(6% 0%, 94% 0%, 100% 100%, 0% 100%);
+        pointer-events: none;
+    }
+
+    .lt-screen-label {
+        margin-top: -36px;
+        margin-bottom: 14px;
+        font-family: 'Space Grotesk', sans-serif;
         font-size: 0.72rem;
         font-weight: 800;
-        letter-spacing: 0.2em;
-        color: #94A3B8;
+        letter-spacing: 0.32em;
+        color: #cbd5e1;
         text-transform: uppercase;
     }
 
-    .bk-seat-viewport {
+    /* ── Seat Viewport & Responsive Scaling ── */
+    .lt-seat-viewport {
         width: 100%;
         overflow-x: auto;
         overflow-y: hidden;
-        padding: 10px 4px 18px;
-        scrollbar-width: thin;
+        padding: 8px 4px 14px;
         -webkit-overflow-scrolling: touch;
+        text-align: center;
     }
 
-    .bk-seat-matrix-wrap {
-        display: flex;
-        justify-content: center;
-        min-width: fit-content;
-        margin: 0 auto;
-        transform-origin: top center;
+    .lt-seat-matrix-wrap {
+        display: inline-block;
+        transform-origin: top left;
+        transition: transform 0.16s ease;
     }
 
-    .bk-seat-matrix {
+    .lt-seat-matrix {
         display: inline-flex;
         flex-direction: column;
         gap: 9px;
         align-items: center;
-        margin: 0 auto;
+        padding: 4px 8px;
     }
 
-    .bk-row {
+    .lt-row {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
+        flex-wrap: nowrap;
     }
 
-    .bk-row-label {
-        width: 26px;
+    .lt-row-label {
+        width: 24px;
         text-align: center;
         font-family: 'Space Grotesk', sans-serif;
         font-weight: 800;
-        font-size: 0.82rem;
-        color: #64748B;
+        font-size: 0.78rem;
+        color: #94a3b8;
+        flex-shrink: 0;
         user-select: none;
+    }
+
+    .lt-aisle-gap {
+        width: 24px;
+        height: 36px;
         flex-shrink: 0;
     }
 
-    .bk-aisle-gap {
-        width: 22px;
-        height: 38px;
-        flex-shrink: 0;
-    }
-
-    .bk-seat {
-        position: relative;
-        width: 42px;
-        height: 38px;
-        border-radius: 10px 10px 5px 5px;
+    /* ── Cinema Armchair Seat Silhouette ── */
+    .lt-seat {
+        width: 39px;
+        height: 37px;
+        border-radius: 9px 9px 5px 5px;
         border: 1px solid rgba(255, 255, 255, 0.16);
-        background: rgba(255, 255, 255, 0.05);
-        color: #E2E8F0;
-        font-size: 0.73rem;
-        font-weight: 800;
+        border-top: 3px solid rgba(255, 255, 255, 0.3);
+        background: var(--lt-slate-seat);
+        color: #f1f5f9;
+        font-size: 0.69rem;
+        font-weight: 700;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-        user-select: none;
+        position: relative;
         flex-shrink: 0;
+        padding: 0 0 3px;
+        transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+        user-select: none;
     }
 
-    .bk-seat::after {
-        content: '';
+    /* Seat cushion detail bar at bottom */
+    .lt-seat::after {
+        content: "";
         position: absolute;
-        bottom: 3px;
         left: 5px;
         right: 5px;
-        height: 2px;
+        bottom: 3px;
+        height: 3px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.22);
+        pointer-events: none;
     }
 
-    .bk-seat:hover:not(:disabled) {
-        transform: translateY(-2px) scale(1.06);
-        border-color: var(--bk-accent);
-        color: #fff;
+    .lt-seat:hover:not(:disabled) {
+        transform: translateY(-2px);
+        border-color: #fff;
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
         z-index: 2;
     }
 
-    .bk-seat:focus-visible,
-    .bk-step-btn:focus-visible,
-    .bk-action-bar button:focus-visible,
-    .bk-combo-card button:focus-visible {
-        outline: 2px solid #fff;
-        outline-offset: 2px;
+    /* VIP Sweet-Spot Tier */
+    .lt-seat.seat-vip {
+        background: rgba(245, 185, 66, 0.15);
+        border-color: rgba(245, 185, 66, 0.72);
+        border-top-color: var(--lt-gold);
+        color: #fde68a;
     }
 
-    .bk-seat.seat-vip {
-        background: rgba(245, 185, 66, 0.12);
-        border-color: rgba(245, 185, 66, 0.45);
-        color: var(--bk-gold);
+    .lt-seat.seat-vip::after {
+        background: rgba(245, 185, 66, 0.55);
     }
 
-    .bk-seat.seat-couple {
-        background: rgba(236, 72, 153, 0.16);
-        border-color: rgba(236, 72, 153, 0.55);
-        color: #F9A8D4;
+    /* Couple Loveseat Tier & Seamless Pair Linkage */
+    .lt-seat.seat-couple {
+        background: rgba(236, 72, 153, 0.18);
+        border-color: rgba(236, 72, 153, 0.75);
+        border-top-color: var(--lt-rose-soft);
+        color: #fbcfe8;
     }
 
-    .bk-seat.seat-booked {
-        background: rgba(255, 255, 255, 0.02);
-        border-color: rgba(255, 255, 255, 0.05);
-        color: #475569;
-        cursor: not-allowed;
-        opacity: 0.42;
+    .lt-seat.seat-couple::after {
+        background: rgba(244, 114, 182, 0.55);
     }
 
-    .bk-seat.seat-pending {
-        background: rgba(245, 158, 11, 0.14);
-        border-color: rgba(245, 158, 11, 0.45);
-        color: #FBBF24;
-        cursor: not-allowed;
-        opacity: 0.78;
+    .lt-seat.lt-couple-left {
+        border-top-right-radius: 3px;
+        border-bottom-right-radius: 3px;
+        margin-right: -4px;
+        padding-right: 2px;
     }
 
-    .bk-seat.seat-maintenance {
-        background: rgba(239, 68, 68, 0.1);
-        border-color: rgba(239, 68, 68, 0.35);
-        color: #F87171;
-        cursor: not-allowed;
-        opacity: 0.6;
+    .lt-seat.lt-couple-right {
+        border-top-left-radius: 3px;
+        border-bottom-left-radius: 3px;
+        border-left-style: dashed;
+        border-left-color: rgba(244, 114, 182, 0.45);
+        padding-left: 2px;
     }
 
-    .bk-seat.seat-selected {
-        background: linear-gradient(135deg, var(--bk-accent), var(--bk-accent-2)) !important;
-        border-color: #ffffff !important;
-        color: #ffffff !important;
-        transform: translateY(-3px) scale(1.08);
-        box-shadow: 0 8px 20px rgba(255, 46, 85, 0.52);
+    .lt-seat.lt-couple-left.is-pair-hover:not(:disabled),
+    .lt-seat.lt-couple-right.is-pair-hover:not(:disabled) {
+        transform: translateY(-2px);
+        border-color: #f9a8d4;
+        box-shadow: 0 6px 14px rgba(236, 72, 153, 0.35);
+        z-index: 2;
+    }
+
+    /* Selected State — Lotte Crimson */
+    .lt-seat.seat-selected {
+        background: linear-gradient(180deg, var(--lt-red-bright) 0%, var(--lt-red) 100%) !important;
+        border-color: #fff !important;
+        border-top-color: #fecaca !important;
+        color: #fff !important;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px var(--lt-red-glow) !important;
         z-index: 3;
     }
 
-    .bk-seat.seat-orphan-warn {
-        border: 2px dashed #ef4444 !important;
-        box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35) !important;
-        animation: bkPulseWarn 1s infinite;
+    .lt-seat.seat-selected::after {
+        background: rgba(255, 255, 255, 0.72) !important;
     }
 
-    @@keyframes bkPulseWarn {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(1.05); }
+    /* Pending 5-min Hold */
+    .lt-seat.seat-pending {
+        background: rgba(245, 158, 11, 0.16);
+        border-color: rgba(245, 158, 11, 0.7);
+        border-top-color: var(--lt-amber);
+        color: #fbbf24;
+        cursor: not-allowed;
     }
 
-    .bk-legend {
+    /* Booked — Muted Charcoal + Crisp X */
+    .lt-seat.seat-booked {
+        background: var(--lt-booked);
+        border-color: rgba(255, 255, 255, 0.06);
+        border-top-color: rgba(255, 255, 255, 0.09);
+        color: #64748b;
+        cursor: not-allowed;
+        opacity: 0.58;
+    }
+
+    .lt-seat.seat-booked::after {
+        background: rgba(100, 116, 139, 0.25);
+    }
+
+    /* Maintenance */
+    .lt-seat.seat-maintenance {
+        background: rgba(239, 68, 68, 0.12);
+        border-color: rgba(239, 68, 68, 0.45);
+        border-top-color: #ef4444;
+        color: #f87171;
+        cursor: not-allowed;
+    }
+
+    /* Orphan Seat Warning Pulse */
+    .lt-seat.seat-orphan-warn {
+        outline: 2px solid #f59e0b;
+        outline-offset: 1px;
+        animation: ltPulseWarn 1.1s infinite;
+    }
+
+    @@keyframes ltPulseWarn {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65); }
+        50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+    }
+
+    /* ── Lotte Price & Status Legend ── */
+    .lt-legend {
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 12px 18px;
-        padding-top: 18px;
-        margin-top: 14px;
+        gap: 10px 18px;
+        margin-top: 18px;
+        padding-top: 16px;
         border-top: 1px solid rgba(255, 255, 255, 0.08);
-        font-size: 0.8rem;
-        color: #CBD5E1;
     }
 
-    .bk-legend-item {
+    .lt-legend-item {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 8px;
+        font-size: 0.79rem;
+        color: #cbd5e1;
     }
 
-    .bk-legend-box {
-        width: 16px;
-        height: 16px;
-        border-radius: 4px;
-        display: inline-block;
+    .lt-legend-swatch {
+        width: 22px;
+        height: 20px;
+        border-radius: 6px 6px 3px 3px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-top-width: 2.5px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.62rem;
         flex-shrink: 0;
     }
 
-    /* ── Step 2: Combo Grid ── */
-    .bk-section-card {
-        padding: 24px 22px;
-        border-radius: 24px;
-        background: var(--bk-surface);
-        border: 1px solid var(--bk-border);
-        backdrop-filter: blur(20px);
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    .lt-legend-price {
+        color: var(--lt-gold);
+        font-weight: 700;
+        font-size: 0.76rem;
     }
 
-    .bk-combo-filters {
+    /* ── Step 2 & Step 3 Cards ── */
+    .lt-section-card {
+        background: var(--lt-hall);
+        border: 1px solid var(--lt-border);
+        border-radius: 20px;
+        padding: 22px;
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+    }
+
+    .lt-combo-filters {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
     }
 
-    .bk-cat-chip {
-        padding: 7px 14px;
+    .lt-cat-chip {
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.04);
+        color: #cbd5e1;
         border-radius: 999px;
+        padding: 6px 14px;
         font-size: 0.8rem;
-        font-weight: 700;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        color: #CBD5E1;
+        font-weight: 600;
         cursor: pointer;
-        transition: all 0.18s ease;
+        transition: all 0.16s ease;
     }
 
-    .bk-cat-chip.active {
-        background: rgba(245, 185, 66, 0.16);
-        border-color: var(--bk-gold);
-        color: var(--bk-gold);
+    .lt-cat-chip.active {
+        background: rgba(218, 41, 28, 0.2);
+        border-color: var(--lt-red);
+        color: #fff;
     }
 
-    .bk-combo-grid {
+    .lt-combo-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 16px;
-    }
-
-    .bk-combo-card {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 16px;
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
         gap: 14px;
     }
 
-    .bk-combo-card.has-qty {
-        background: rgba(245, 185, 66, 0.08);
-        border-color: rgba(245, 185, 66, 0.55);
-    }
-
-    .bk-combo-media {
+    .lt-combo-card {
+        background: var(--lt-surface);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 16px;
+        padding: 14px;
         display: flex;
-        align-items: center;
+        flex-direction: column;
+        justify-content: space-between;
         gap: 12px;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
 
-    .bk-combo-thumb {
-        width: 64px;
-        height: 64px;
-        border-radius: 14px;
+    .lt-combo-card.has-qty {
+        border-color: var(--lt-red);
+        box-shadow: 0 0 0 1px rgba(218, 41, 28, 0.35);
+    }
+
+    .lt-combo-media {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+    }
+
+    .lt-combo-thumb {
+        width: 70px;
+        height: 70px;
+        border-radius: 12px;
         object-fit: cover;
         flex-shrink: 0;
-        background: rgba(245, 185, 66, 0.12);
-        border: 1px solid rgba(245, 185, 66, 0.25);
+        background: rgba(255, 255, 255, 0.05);
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--bk-gold);
-        font-size: 1.6rem;
+        font-size: 1.5rem;
+        color: var(--lt-gold);
     }
 
-    .bk-qty-controls {
+    .lt-qty-controls {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
         background: rgba(0, 0, 0, 0.35);
-        border: 1px solid rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 999px;
         padding: 4px;
     }
 
-    .bk-qty-btn {
-        width: 36px;
-        height: 36px;
-        border-radius: 999px;
+    .lt-qty-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
         border: none;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         font-weight: 800;
-        font-size: 1rem;
         cursor: pointer;
-        transition: transform 0.15s ease, background-color 0.15s ease;
     }
 
-    .bk-qty-btn:active {
-        transform: scale(0.94);
-    }
-
-    /* ── Step 3: Checkout Grid ── */
-    .bk-checkout-grid {
+    .lt-checkout-grid {
         display: grid;
-        grid-template-columns: 1.15fr 0.85fr;
-        gap: 22px;
+        grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr);
+        gap: 20px;
         align-items: start;
     }
 
-    .bk-summary-card {
+    .lt-summary-card {
+        background: var(--lt-hall);
+        border: 1px solid rgba(218, 41, 28, 0.35);
+        border-radius: 20px;
+        padding: 22px;
         position: sticky;
-        top: 90px;
-        padding: 24px;
-        border-radius: 24px;
-        background: var(--bk-surface);
-        border: 1px solid var(--bk-border);
-        backdrop-filter: blur(22px);
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+        top: 86px;
+        box-shadow: 0 20px 46px rgba(0, 0, 0, 0.48);
     }
 
-    .bk-pay-option {
+    .lt-pay-option {
         display: flex;
         align-items: center;
         gap: 12px;
-        padding: 14px 16px;
+        padding: 13px 14px;
         border-radius: 14px;
-        background: rgba(255, 255, 255, 0.04);
+        background: var(--lt-surface);
         border: 1px solid rgba(255, 255, 255, 0.1);
         cursor: pointer;
-        transition: all 0.18s ease;
+        transition: border-color 0.18s ease, background 0.18s ease;
     }
 
-    .bk-pay-option:has(input:checked) {
-        background: rgba(255, 46, 85, 0.12);
-        border-color: var(--bk-accent);
+    .lt-pay-option:has(input:checked) {
+        border-color: var(--lt-red);
+        background: rgba(218, 41, 28, 0.1);
     }
 
-    /* ── Universal Sticky Bottom Action Bar ── */
-    .bk-action-bar {
+    /* ── Lotte Sticky Bottom Action Bar ── */
+    .lt-action-bar {
         position: fixed;
-        bottom: 0;
         left: 0;
         right: 0;
-        z-index: 1055;
-        background: rgba(9, 13, 26, 0.96);
-        backdrop-filter: blur(24px);
-        -webkit-backdrop-filter: blur(24px);
-        border-top: 1px solid rgba(255, 255, 255, 0.14);
-        box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.65);
+        bottom: 0;
+        z-index: 1035;
+        background: rgba(16, 17, 23, 0.97);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-top: 2px solid rgba(218, 41, 28, 0.55);
         padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px));
-        transform: translateY(115%);
+        transform: translateY(105%);
         opacity: 0;
         pointer-events: none;
         transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+        box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.65);
     }
 
-    .bk-action-bar.is-visible {
+    .lt-action-bar.is-visible {
         transform: translateY(0);
         opacity: 1;
         pointer-events: auto;
     }
 
-    .bk-action-bar-inner {
-        max-width: 1280px;
+    .lt-action-bar-inner {
+        max-width: 1240px;
         margin: 0 auto;
         display: flex;
         align-items: center;
@@ -610,94 +995,120 @@
         gap: 16px;
     }
 
-    .bk-bar-summary {
+    .lt-bar-summary {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        gap: 10px 20px;
+        gap: 18px;
         min-width: 0;
+        flex: 1;
     }
 
-    .bk-bar-actions {
+    .lt-bar-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 4px;
+        max-height: 54px;
+        overflow-y: auto;
+    }
+
+    .lt-seat-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: rgba(218, 41, 28, 0.2);
+        border: 1px solid rgba(218, 41, 28, 0.55);
+        color: #fecaca;
+        font-size: 0.74rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.14s ease;
+    }
+
+    .lt-seat-chip:hover {
+        background: var(--lt-red);
+        color: #fff;
+    }
+
+    .lt-bar-actions {
         display: flex;
         align-items: center;
         gap: 10px;
         flex-shrink: 0;
     }
 
-    .bk-btn-primary {
-        background: linear-gradient(135deg, var(--bk-accent), var(--bk-accent-2));
-        color: #fff;
+    .lt-btn-primary {
+        background: linear-gradient(135deg, var(--lt-red-bright), var(--lt-red));
         border: none;
-        border-radius: 14px;
+        color: #fff;
         font-weight: 800;
+        border-radius: 12px;
+        padding: 12px 24px;
         min-height: 46px;
-        padding: 10px 22px;
-        box-shadow: 0 10px 24px rgba(255, 46, 85, 0.35);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 8px;
+        box-shadow: 0 8px 22px var(--lt-red-glow);
         cursor: pointer;
-        transition: transform 0.18s ease, opacity 0.18s ease;
-        white-space: nowrap;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
     }
 
-    .bk-btn-primary:hover:not(:disabled) {
+    .lt-btn-primary:hover:not(:disabled) {
         transform: translateY(-1px);
-        color: #fff;
+        box-shadow: 0 10px 26px rgba(218, 41, 28, 0.52);
     }
 
-    .bk-btn-primary:disabled {
+    .lt-btn-primary:disabled {
         opacity: 0.45;
         cursor: not-allowed;
         box-shadow: none;
     }
 
-    /* ── Responsive Breakpoints (Tablet, Mobile, Small Phone) ── */
-    @@media (max-width: 1199.98px) {
-        .bk-combo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-
     @@media (max-width: 991.98px) {
-        .bk-checkout-grid { grid-template-columns: 1fr; }
-        .bk-summary-card { position: static; }
-        .bk-summary-card #desktopCheckoutBtn { display: none !important; }
-    }
-
-    @@media (min-width: 992px) {
-        .bk-action-bar[data-step="3"] { display: none !important; }
+        .lt-checkout-grid { grid-template-columns: 1fr; }
+        .lt-summary-card { position: static; }
     }
 
     @@media (max-width: 767.98px) {
-        .bk-stage { padding: 14px 0 148px; }
-        .bk-container { padding: 0 12px; }
-        .bk-hero-bar { padding: 14px; border-radius: 16px; }
-        .bk-hero-poster { width: 46px; height: 64px; }
-        .bk-stepper { gap: 6px; }
-        .bk-step-btn { padding: 9px 10px; border-radius: 12px; gap: 7px; }
-        .bk-step-num { width: 24px; height: 24px; font-size: 0.76rem; }
-        .bk-step-label { font-size: 0.78rem; }
-        .bk-step-sub { display: none; }
-        .bk-auditorium-card,
-        .bk-section-card,
-        .bk-summary-card { padding: 16px 14px; border-radius: 18px; }
-        .bk-combo-grid { grid-template-columns: 1fr; gap: 12px; }
-        .bk-action-bar { padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
-        .bk-action-bar-inner { flex-direction: column; align-items: stretch; gap: 10px; }
-        .bk-bar-summary { justify-content: space-between; gap: 8px; }
-        .bk-bar-actions { width: 100%; }
-        .bk-bar-actions #barBackBtn { flex: 0 0 auto; }
-        .bk-bar-actions #barNextBtn { flex: 1 1 auto; }
+        .lt-stage { padding: 12px 0 164px; }
+        .lt-container { padding: 0 12px; }
+        .lt-hero-bar { padding: 12px 14px; border-radius: 14px; }
+        .lt-hero-poster { width: 44px; height: 62px; }
+        .lt-stepper { gap: 6px; }
+        .lt-step-btn { padding: 9px 10px; gap: 7px; border-radius: 12px; }
+        .lt-step-num { width: 25px; height: 25px; font-size: 0.76rem; }
+        .lt-step-label { font-size: 0.76rem; }
+        .lt-step-sub { display: none; }
+        .lt-hall-card, .lt-section-card, .lt-summary-card { padding: 14px 12px; border-radius: 16px; }
+        .lt-hero-movie { flex: 1 1 100%; }
+        .lt-inspector-pill { width: 100%; border-radius: 12px; }
+        .lt-qty-bar { padding: 11px 12px; gap: 10px; }
+        .lt-qty-info { min-width: 0; width: 100%; }
+        .lt-qty-picker { width: 100%; justify-content: space-between; }
+        .lt-qty-progress { width: 100%; justify-content: center; white-space: normal; text-align: center; }
+        .lt-combo-grid { grid-template-columns: 1fr; gap: 10px; }
+        .lt-action-bar { padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+        .lt-action-bar-inner { flex-direction: column; align-items: stretch; gap: 10px; }
+        .lt-bar-summary { justify-content: space-between; gap: 8px; }
+        .lt-bar-actions { width: 100%; }
+        .lt-bar-actions #barBackBtn { flex: 0 0 auto; }
+        .lt-bar-actions #barNextBtn { flex: 1 1 auto; }
         #chatbot-trigger { display: none !important; }
     }
 
     @@media (max-width: 479.98px) {
-        .bk-row-label { width: 18px; font-size: 0.68rem; }
-        .bk-aisle-gap { width: 14px; height: 30px; }
-        .bk-row { gap: 4px; }
-        .bk-seat-matrix { gap: 6px; }
-        .bk-seat { width: 34px; height: 32px; font-size: 0.64rem; border-radius: 7px 7px 4px 4px; }
+        .lt-step-btn { padding: 8px 6px; gap: 5px; }
+        .lt-step-label { font-size: 0.7rem; }
+        .lt-screen-label { letter-spacing: 0.14em; font-size: 0.65rem; }
+        .lt-row-label { width: 18px; font-size: 0.68rem; }
+        .lt-aisle-gap { width: 14px; height: 30px; }
+        .lt-row { gap: 4px; }
+        .lt-seat-matrix { gap: 6px; }
+        .lt-seat { width: 34px; height: 32px; font-size: 0.64rem; border-radius: 7px 7px 4px 4px; }
+        .lt-seat.lt-couple-left { margin-right: -2px; }
     }
 
     @@media (prefers-reduced-motion: reduce) {
@@ -708,9 +1119,9 @@
     }
 </style>
 
-<section class="bk-stage">
-    <div class="bk-container">
-        <!-- Back & Movie Hero Bar -->
+<section class="lt-stage">
+    <div class="lt-container">
+        <!-- Back Navigation -->
         <div class="mb-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
             <a asp-controller="Showtimes"
                asp-action="Index"
@@ -718,62 +1129,65 @@
                class="text-white-50 text-decoration-none small d-inline-flex align-items-center gap-1">
                 <i class="bi bi-arrow-left"></i> Chọn suất chiếu khác
             </a>
-            <span class="badge rounded-pill px-3 py-1 d-inline-flex align-items-center gap-2"
-                  style="background:rgba(16,185,129,0.12);color:#34D399;border:1px solid rgba(16,185,129,0.3);font-size:0.75rem;">
-                <i class="bi bi-broadcast"></i> Realtime Seat Sync
-            </span>
         </div>
 
-        <div class="bk-hero-bar">
-            <div class="bk-hero-movie">
-                <img src="@posterUrl" alt="@(showtime?.MovieTitle ?? "Poster")" class="bk-hero-poster" />
-                <div class="bk-hero-meta">
+        <!-- Showtime Movie Header -->
+        <div class="lt-hero-bar">
+            <div class="lt-hero-movie">
+                <img src="@posterUrl" alt="@(showtime?.MovieTitle ?? "Poster")" class="lt-hero-poster" />
+                <div class="lt-hero-meta">
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                        <h1 class="bk-hero-title text-truncate">@(showtime?.MovieTitle ?? "Chọn Ghế Phòng Chiếu")</h1>
+                        <h1 class="lt-hero-title text-truncate">@(showtime?.MovieTitle ?? "Chọn Ghế Phòng Chiếu")</h1>
                         <span class="badge rounded-pill px-2 py-1 bg-warning text-dark fw-bold">@ageRating</span>
                         <span class="badge rounded-pill px-2 py-1 @(showtime?.RoomType == "IMAX" ? "bg-danger text-white" : "bg-info bg-opacity-25 text-info")">
                             @roomTypeDisplay
                         </span>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2 text-white-50 small">
-                        <span><i class="bi bi-building me-1 text-danger"></i>@(showtime?.TheaterName ?? "CinemaHub")</span>
+                        <span><i class="bi bi-geo-alt-fill me-1 text-danger"></i>@(showtime?.TheaterName ?? "CinemaHub")</span>
                         <span>•</span>
-                        <span class="text-info fw-semibold"><i class="bi bi-door-open me-1"></i>@(showtime?.RoomName ?? "Phòng Chiếu")</span>
+                        <span class="text-white fw-semibold"><i class="bi bi-door-open me-1 text-info"></i>@(showtime?.RoomName ?? "Phòng Chiếu")</span>
                         <span>•</span>
                         <span class="text-warning fw-semibold"><i class="bi bi-clock me-1"></i>@(showtime != null ? showtime.StartTime.ToString("HH:mm - dd/MM/yyyy") : "")</span>
                     </div>
                 </div>
             </div>
 
-            <div class="text-end d-none d-md-block">
-                <div class="text-white-50" style="font-size:0.74rem;">Giá chuẩn từ</div>
-                <div class="fw-bolder text-warning" style="font-family:'Space Grotesk',sans-serif;font-size:1.15rem;">
-                    @basePrice.ToString("N0") ₫
+            <div class="d-flex align-items-center gap-3">
+                <div class="lt-avail-pill">
+                    <span class="lt-avail-dot"></span>
+                    <span>Còn <strong class="text-white" id="availableSeatsCounter">@availableSeatCount</strong> / @totalActiveSeats ghế trống</span>
+                </div>
+                <div class="text-end d-none d-lg-block">
+                    <div class="text-white-50" style="font-size:0.72rem;">Giá chuẩn từ</div>
+                    <div class="fw-bolder text-warning" style="font-family:'Space Grotesk',sans-serif;font-size:1.12rem;">
+                        @basePrice.ToString("N0") ₫
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- 3-Step Interactive Stepper -->
-        <nav class="bk-stepper" id="bookingStepper" aria-label="Quy trình đặt vé 3 bước">
-            <button type="button" class="bk-step-btn is-active" data-step-target="1">
-                <span class="bk-step-num">1</span>
-                <span class="bk-step-text">
-                    <span class="bk-step-label">Chọn Ghế</span>
-                    <span class="bk-step-sub" id="step1MetaSub">Chạm để chọn vị trí</span>
+        <!-- Lotte 3-Step Interactive Stepper -->
+        <nav class="lt-stepper" id="bookingStepper" aria-label="Quy trình đặt vé 3 bước">
+            <button type="button" class="lt-step-btn is-active" data-step-target="1">
+                <span class="lt-step-num">01</span>
+                <span class="lt-step-text">
+                    <span class="lt-step-label">CHỌN GHẾ</span>
+                    <span class="lt-step-sub" id="step1MetaSub">Chạm để chọn vị trí</span>
                 </span>
             </button>
-            <button type="button" class="bk-step-btn" data-step-target="2" disabled>
-                <span class="bk-step-num">2</span>
-                <span class="bk-step-text">
-                    <span class="bk-step-label">Bắp &amp; Nước</span>
-                    <span class="bk-step-sub" id="step2MetaSub">Combo ưu đãi</span>
+            <button type="button" class="lt-step-btn" data-step-target="2" disabled>
+                <span class="lt-step-num">02</span>
+                <span class="lt-step-text">
+                    <span class="lt-step-label">BẮP &amp; NƯỚC</span>
+                    <span class="lt-step-sub" id="step2MetaSub">Combo ưu đãi</span>
                 </span>
             </button>
-            <button type="button" class="bk-step-btn" data-step-target="3" disabled>
-                <span class="bk-step-num">3</span>
-                <span class="bk-step-text">
-                    <span class="bk-step-label">Thanh Toán</span>
-                    <span class="bk-step-sub" id="step3MetaSub">Giữ vé @holdMinutes phút</span>
+            <button type="button" class="lt-step-btn" data-step-target="3" disabled>
+                <span class="lt-step-num">03</span>
+                <span class="lt-step-text">
+                    <span class="lt-step-label">THANH TOÁN</span>
+                    <span class="lt-step-sub" id="step3MetaSub">Giữ vé @holdMinutes phút</span>
                 </span>
             </button>
         </nav>
@@ -821,130 +1235,227 @@
         <div id="globalSeatNotice" class="alert d-none rounded-4 py-2 px-3 small mb-3" data-persist-alert="true"></div>
 
         <!-- ══════════════════════════════════════════════════════════════════ -->
-        <!-- STEP 1: CHỌN GHẾ                                                   -->
+        <!-- STEP 1: SƠ ĐỒ PHÒNG CHIẾU LOTTE CINEMA                            -->
         <!-- ══════════════════════════════════════════════════════════════════ -->
-        <div id="bookingStep1" class="bk-step-panel is-visible">
-            <div class="bk-auditorium-card">
-                <div class="bk-auditorium-toolbar">
-                    <div class="small text-info d-flex align-items-center gap-2">
-                        <i class="bi bi-shield-check"></i>
-                        <span>Không để trống 1 ghế lẻ sát biên hoặc ở giữa • Tối đa <strong>@maxSeats ghế</strong>/đơn online</span>
+        <div id="bookingStep1" class="lt-step-panel is-visible">
+            <div class="lt-hall-card">
+                <div class="lt-hall-toolbar">
+                    <div class="lt-inspector-pill" id="seatHoverInfo">
+                        <i class="bi bi-info-circle text-info"></i>
+                        <span>Chọn ghế trên sơ đồ • Tối đa <strong>@maxSeats ghế</strong>/đơn</span>
                     </div>
 
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        @if (isStaffOrAdmin)
-                        {
-                            <div class="form-check form-switch m-0 px-3 py-1 rounded-pill d-inline-flex align-items-center gap-2"
-                                 style="background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.3);">
-                                <input class="form-check-input m-0" type="checkbox" id="posModeSwitch" />
-                                <label class="form-check-label small fw-semibold text-warning mb-0" for="posModeSwitch" style="cursor:pointer;">
-                                    Bán tại quầy POS (bỏ qua luật ghế lẻ)
-                                </label>
-                            </div>
-                        }
-                        <button type="button" id="toggleZoomFitBtn" class="btn btn-sm rounded-pill px-3 py-1 text-white"
-                                style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);">
-                            <i class="bi bi-arrows-angle-expand me-1"></i> <span id="zoomBtnLabel">Xem 100%</span>
+                        <button type="button" id="clearAllSeatsBtn" class="lt-clear-btn d-none">
+                            <i class="bi bi-x-circle me-1"></i> Bỏ chọn
                         </button>
-                    </div>
-                </div>
 
-                <div class="bk-screen-wrap">
-                    <div class="bk-screen-arc"></div>
-                    <div class="bk-screen-caption">MÀN HÌNH @roomTypeDisplay.ToUpperInvariant() • HƯỚNG NHÌN TRUNG TÂM</div>
-                </div>
-
-                <div id="step1ValidationAlert" class="alert alert-warning d-none py-2 px-3 small mb-3" data-persist-alert="true"></div>
-
-                <div class="bk-seat-viewport" id="seatViewport">
-                    <div class="bk-seat-matrix-wrap" id="seatMatrixWrap">
-                        <div class="bk-seat-matrix" id="seatMatrix">
-                            @foreach (var row in rowGroups)
-                            {
-                                var rowOrdered = row.OrderBy(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber.Substring(1))).ToList();
-                                var rowLabel = rowOrdered.FirstOrDefault()?.RowLabel;
-                                if (string.IsNullOrEmpty(rowLabel)) rowLabel = rowOrdered.First().SeatNumber[..1];
-                                var byCol = rowOrdered.ToDictionary(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber.Substring(1)));
-
-                                <div class="bk-row">
-                                    <span class="bk-row-label">@rowLabel</span>
-                                    @for (int col = 1; col <= maxCol; col++)
-                                    {
-                                        if (!byCol.TryGetValue(col, out var seat))
-                                        {
-                                            <span class="bk-aisle-gap" aria-hidden="true"></span>
-                                            continue;
-                                        }
-
-                                        bool isMaintenance = seat.SeatState == "Maintenance";
-                                        bool isPending = seat.SeatState == "Pending";
-                                        bool isBooked = seat.SeatState == "Booked";
-                                        bool disabled = isMaintenance || isPending || isBooked;
-
-                                        string typeCls = seat.SeatType == "VIP" ? "seat-vip" : (seat.SeatType == "Couple" ? "seat-couple" : "");
-                                        string stateCls = isMaintenance ? "seat-maintenance" : (isPending ? "seat-pending" : (isBooked ? "seat-booked" : ""));
-
-                                        <button type="button"
-                                                class="bk-seat @typeCls @stateCls"
-                                                id="seat-btn-@seat.SeatId"
-                                                data-seat-id="@seat.SeatId"
-                                                data-seat-number="@seat.SeatNumber"
-                                                data-row-index="@seat.RowIndex"
-                                                data-col-index="@seat.ColIndex"
-                                                data-seat-type="@seat.SeatType"
-                                                data-couple-group="@(seat.CoupleGroupId ?? "")"
-                                                data-seat-status="@seat.Status"
-                                                data-seat-state="@seat.SeatState"
-                                                data-seat-price="@seat.Price.ToString(CultureInfo.InvariantCulture)"
-                                                @(disabled ? "disabled" : "")
-                                                aria-label="Ghế @seat.SeatNumber @seat.SeatType @seat.Price.ToString("N0") đồng (@seat.SeatState)"
-                                                title="Ghế @seat.SeatNumber (@seat.SeatType) — @seat.Price.ToString("N0") ₫">
-                                            @if (isMaintenance)
-                                            {
-                                                <i class="bi bi-wrench" aria-hidden="true"></i>
-                                            }
-                                            else
-                                            {
-                                                @seat.SeatNumber
-                                            }
-                                        </button>
-                                    }
-                                    <span class="bk-row-label">@rowLabel</span>
-                                </div>
-                            }
+                        <div class="lt-zoom-group" role="group" aria-label="Phóng to thu nhỏ sơ đồ ghế">
+                            <button type="button" class="lt-zoom-btn is-active" data-zoom-mode="fit">Thu vừa</button>
+                            <button type="button" class="lt-zoom-btn" data-zoom-mode="100">100%</button>
+                            <button type="button" class="lt-zoom-btn" data-zoom-mode="125">125%</button>
                         </div>
                     </div>
                 </div>
 
-                <!-- Seat Legend -->
-                <div class="bk-legend">
-                    <span class="bk-legend-item">
-                        <span class="bk-legend-box" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.22);"></span>
-                        Thường
+                <!-- Guest Quantity Selector (Lotte Step 1A) -->
+                <div class="lt-qty-bar" id="guestQtyBar">
+                    <div class="lt-qty-info">
+                        <h2 class="lt-qty-title"><i class="bi bi-people-fill text-danger me-1"></i>Chọn số lượng người xem</h2>
+                        <p class="lt-qty-hint">Tối đa @maxSeats vé/lần đặt</p>
+                    </div>
+
+                    <div class="lt-qty-picker">
+                        <div class="lt-guest-pills" role="group" aria-label="Chọn nhanh số lượng người xem">
+                            @for (int q = 1; q <= maxSeats; q++)
+                            {
+                                <button type="button"
+                                        class="lt-guest-btn"
+                                        data-qty="@q"
+                                        @(q > availableSeatCount ? "disabled" : "")>@q</button>
+                            }
+                        </div>
+
+                        <div class="lt-guest-stepper">
+                            <button type="button" class="lt-step-circle" id="guestQtyMinus" aria-label="Giảm số lượng người" disabled>
+                                <i class="bi bi-dash"></i>
+                            </button>
+                            <span class="text-white fw-bold font-monospace px-1" style="min-width:22px;text-align:center;" id="guestQtyDisplay">0</span>
+                            <button type="button" class="lt-step-circle" id="guestQtyPlus" aria-label="Tăng số lượng người">
+                                <i class="bi bi-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="lt-qty-progress is-idle" id="seatProgressBadge">
+                        <i class="bi bi-info-circle"></i>
+                        <span>Chọn số lượng người để mở sơ đồ</span>
+                    </div>
+                </div>
+
+                <div id="step1ValidationAlert" class="alert alert-warning d-none py-2 px-3 small mb-3" data-persist-alert="true"></div>
+
+                <div class="lt-map-shell is-locked" id="seatMapShell">
+                    <div class="lt-map-lock-overlay" id="seatMapLockOverlay">
+                        <div class="lt-lock-card">
+                            <h3 class="text-white fw-bold mb-1" style="font-size:1.05rem;">Chọn số lượng người xem để mở sơ đồ ghế</h3>
+                            <p class="text-white-50 small mb-3">Chọn nhanh số vé bên dưới hoặc dùng thanh chọn phía trên</p>
+                            <div class="d-flex flex-wrap justify-content-center gap-2">
+                                @for (int q = 1; q <= Math.Min(4, maxSeats); q++)
+                                {
+                                    <button type="button"
+                                            class="lt-quick-start-btn"
+                                            data-quick-qty="@q"
+                                            @(q > availableSeatCount ? "disabled" : "")>
+                                        @q người
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Lotte Perspective Curved Screen & Hall Entry/Exit Markers -->
+                    <div class="lt-screen-stage">
+                        <div class="lt-hall-markers">
+                            <span class="lt-hall-marker"><i class="bi bi-door-open"></i> LỐI VÀO</span>
+                            <span class="lt-hall-marker">EXIT <i class="bi bi-box-arrow-right"></i></span>
+                        </div>
+                        <div class="lt-screen-arc"></div>
+                        <div class="lt-screen-beam"></div>
+                        <div class="lt-screen-label">S C R E E N • @roomTypeDisplay.ToUpperInvariant()</div>
+                    </div>
+
+                    <div class="lt-seat-viewport" id="seatViewport">
+                        <div class="lt-seat-matrix-wrap" id="seatMatrixWrap">
+                            <div class="lt-seat-matrix" id="seatMatrix">
+                                @foreach (var row in rowGroups)
+                                {
+                                    var rowOrdered = row.OrderBy(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber.Substring(1))).ToList();
+                                    var rowLabel = rowOrdered.FirstOrDefault()?.RowLabel;
+                                    if (string.IsNullOrEmpty(rowLabel)) rowLabel = rowOrdered.First().SeatNumber[..1];
+                                    var byCol = rowOrdered.ToDictionary(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber.Substring(1)));
+
+                                    <div class="lt-row">
+                                        <span class="lt-row-label">@rowLabel</span>
+                                        @for (int col = 1; col <= maxCol; col++)
+                                        {
+                                            if (!byCol.TryGetValue(col, out var seat))
+                                            {
+                                                <span class="lt-aisle-gap" aria-hidden="true"></span>
+                                                continue;
+                                            }
+
+                                            bool isMaintenance = seat.SeatState == "Maintenance";
+                                            bool isPending = seat.SeatState == "Pending";
+                                            bool isBooked = seat.SeatState == "Booked";
+                                            bool disabled = isMaintenance || isPending || isBooked;
+
+                                            bool prevHasSameGroup = !string.IsNullOrEmpty(seat.CoupleGroupId)
+                                                && byCol.TryGetValue(col - 1, out var prevSeat)
+                                                && prevSeat.CoupleGroupId == seat.CoupleGroupId;
+                                            bool nextHasSameGroup = !string.IsNullOrEmpty(seat.CoupleGroupId)
+                                                && byCol.TryGetValue(col + 1, out var nextSeat)
+                                                && nextSeat.CoupleGroupId == seat.CoupleGroupId;
+
+                                            string typeCls = seat.SeatType == "VIP" ? "seat-vip" : (seat.SeatType == "Couple" ? "seat-couple" : "");
+                                            string pairCls = nextHasSameGroup ? "lt-couple-left" : (prevHasSameGroup ? "lt-couple-right" : "");
+                                            string stateCls = isMaintenance ? "seat-maintenance" : (isPending ? "seat-pending" : (isBooked ? "seat-booked" : ""));
+
+                                            <button type="button"
+                                                    class="lt-seat @typeCls @pairCls @stateCls"
+                                                    id="seat-btn-@seat.SeatId"
+                                                    data-seat-id="@seat.SeatId"
+                                                    data-seat-number="@seat.SeatNumber"
+                                                    data-row-index="@seat.RowIndex"
+                                                    data-col-index="@seat.ColIndex"
+                                                    data-seat-type="@seat.SeatType"
+                                                    data-couple-group="@(seat.CoupleGroupId ?? "")"
+                                                    data-seat-status="@seat.Status"
+                                                    data-seat-state="@seat.SeatState"
+                                                    data-seat-price="@seat.Price.ToString(CultureInfo.InvariantCulture)"
+                                                    @(disabled ? "disabled" : "")
+                                                    aria-label="Ghế @seat.SeatNumber @seat.SeatType @seat.Price.ToString("N0") đồng (@seat.SeatState)"
+                                                    title="Ghế @seat.SeatNumber (@seat.SeatType) — @seat.Price.ToString("N0") ₫">
+                                                @if (isMaintenance)
+                                                {
+                                                    <i class="bi bi-wrench" aria-hidden="true"></i>
+                                                }
+                                                else if (isBooked)
+                                                {
+                                                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                                }
+                                                else if (isPending)
+                                                {
+                                                    <i class="bi bi-clock-fill" aria-hidden="true"></i>
+                                                }
+                                                else
+                                                {
+                                                    @seat.SeatNumber
+                                                }
+                                            </button>
+                                        }
+                                        <span class="lt-row-label">@rowLabel</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lotte Tier Price & Seat Status Legend -->
+                <div class="lt-legend">
+                    @if (stdPrice.HasValue)
+                    {
+                        <span class="lt-legend-item">
+                            <span class="lt-legend-swatch" style="background:var(--lt-slate-seat);border-color:rgba(255,255,255,0.22);border-top-color:rgba(255,255,255,0.45);"></span>
+                            <span>Thường <span class="lt-legend-price">@stdPrice.Value.ToString("N0") ₫</span></span>
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="lt-legend-item">
+                            <span class="lt-legend-swatch" style="background:var(--lt-slate-seat);border-color:rgba(255,255,255,0.22);border-top-color:rgba(255,255,255,0.45);"></span>
+                            <span>Thường</span>
+                        </span>
+                    }
+
+                    @if (vipPrice.HasValue)
+                    {
+                        <span class="lt-legend-item">
+                            <span class="lt-legend-swatch" style="background:rgba(245,185,66,0.16);border-color:#F5B942;border-top-color:#F5B942;"></span>
+                            <span>VIP <span class="lt-legend-price">@vipPrice.Value.ToString("N0") ₫</span></span>
+                        </span>
+                    }
+
+                    @if (coupleSeatPrice.HasValue)
+                    {
+                        <span class="lt-legend-item">
+                            <span class="lt-legend-swatch" style="width:32px;background:rgba(236,72,153,0.2);border-color:#EC4899;border-top-color:#F472B6;"></span>
+                            <span>Ghế Đôi (cặp) <span class="lt-legend-price">@((coupleSeatPrice.Value * 2m).ToString("N0")) ₫</span></span>
+                        </span>
+                    }
+
+                    <span class="lt-legend-item">
+                        <span class="lt-legend-swatch" style="background:linear-gradient(180deg,#F0382B,#DA291C);border-color:#fff;border-top-color:#fecaca;"></span>
+                        <span>Đang Chọn</span>
                     </span>
-                    <span class="bk-legend-item">
-                        <span class="bk-legend-box" style="background:rgba(245,185,66,0.2);border:1px solid #F5B942;"></span>
-                        VIP
+                    <span class="lt-legend-item">
+                        <span class="lt-legend-swatch" style="background:rgba(245,158,11,0.18);border-color:#F59E0B;color:#fbbf24;">
+                            <i class="bi bi-clock-fill" style="font-size:0.55rem;"></i>
+                        </span>
+                        <span>Đang Giữ (@holdMinutes p)</span>
                     </span>
-                    <span class="bk-legend-item">
-                        <span class="bk-legend-box" style="background:rgba(236,72,153,0.2);border:1px solid #EC4899;"></span>
-                        Ghế Đôi
+                    <span class="lt-legend-item">
+                        <span class="lt-legend-swatch" style="background:var(--lt-booked);border-color:rgba(255,255,255,0.1);color:#64748b;">
+                            <i class="bi bi-x-lg" style="font-size:0.58rem;"></i>
+                        </span>
+                        <span>Đã Đặt</span>
                     </span>
-                    <span class="bk-legend-item">
-                        <span class="bk-legend-box" style="background:linear-gradient(135deg,#FF2E55,#FF6B35);"></span>
-                        Đang Chọn
-                    </span>
-                    <span class="bk-legend-item">
-                        <span class="bk-legend-box" style="background:rgba(245,158,11,0.18);border:1px solid #F59E0B;"></span>
-                        Đang Giữ (@holdMinutes p)
-                    </span>
-                    <span class="bk-legend-item">
-                        <span class="bk-legend-box" style="background:rgba(255,255,255,0.03);opacity:0.4;"></span>
-                        Đã Đặt
-                    </span>
-                    <span class="bk-legend-item">
-                        <span class="bk-legend-box" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.45);"></span>
-                        Bảo Trì
+                    <span class="lt-legend-item">
+                        <span class="lt-legend-swatch" style="background:rgba(239,68,68,0.14);border-color:#ef4444;color:#f87171;">
+                            <i class="bi bi-wrench" style="font-size:0.55rem;"></i>
+                        </span>
+                        <span>Bảo Trì</span>
                     </span>
                 </div>
             </div>
@@ -953,13 +1464,10 @@
         <!-- ══════════════════════════════════════════════════════════════════ -->
         <!-- STEP 2: CHỌN COMBO BẮP & NƯỚC                                      -->
         <!-- ══════════════════════════════════════════════════════════════════ -->
-        <div id="bookingStep2" class="bk-step-panel">
-            <div class="bk-section-card">
+        <div id="bookingStep2" class="lt-step-panel">
+            <div class="lt-section-card">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 pb-3 border-bottom border-secondary border-opacity-25">
                     <div>
-                        <span class="badge rounded-pill px-3 py-1 mb-2" style="background:rgba(245,185,66,0.14);color:#F5B942;">
-                            <i class="bi bi-cup-straw me-1"></i> BƯỚC 2 / 3 — F&amp;B
-                        </span>
                         <h2 class="text-white fw-bold mb-1" style="font-family:'Space Grotesk',sans-serif;font-size:1.35rem;">
                             Chọn Combo Bắp &amp; Nước
                         </h2>
@@ -974,11 +1482,11 @@
 
                 @if (comboCategories.Count > 1)
                 {
-                    <div class="bk-combo-filters" id="comboCategoryFilters">
-                        <button type="button" class="bk-cat-chip active" data-cat="All">Tất cả (@activeCombos.Count)</button>
+                    <div class="lt-combo-filters" id="comboCategoryFilters">
+                        <button type="button" class="lt-cat-chip active" data-cat="All">Tất cả (@activeCombos.Count)</button>
                         @foreach (var cat in comboCategories)
                         {
-                            <button type="button" class="bk-cat-chip" data-cat="@cat">@cat</button>
+                            <button type="button" class="lt-cat-chip" data-cat="@cat">@cat</button>
                         }
                     </div>
                 }
@@ -992,28 +1500,28 @@
                 }
                 else
                 {
-                    <div class="bk-combo-grid">
+                    <div class="lt-combo-grid">
                         @foreach (var combo in activeCombos)
                         {
                             var catName = string.IsNullOrWhiteSpace(combo.Category) ? "Combo" : combo.Category.Trim();
-                            <div class="bk-combo-card combo-picker-row"
+                            <div class="lt-combo-card combo-picker-row"
                                  data-combo-id="@combo.ComboItemId"
                                  data-combo-name="@combo.Name"
                                  data-combo-cat="@catName"
                                  data-combo-price="@combo.Price.ToString(CultureInfo.InvariantCulture)">
-                                <div class="bk-combo-media">
+                                <div class="lt-combo-media">
                                     @if (!string.IsNullOrWhiteSpace(combo.ImageUrl))
                                     {
-                                        <img src="@combo.ImageUrl" alt="@combo.Name" class="bk-combo-thumb" />
+                                        <img src="@combo.ImageUrl" alt="@combo.Name" class="lt-combo-thumb" />
                                     }
                                     else
                                     {
-                                        <div class="bk-combo-thumb">
+                                        <div class="lt-combo-thumb">
                                             <i class="bi @(catName.Equals("Drink", StringComparison.OrdinalIgnoreCase) ? "bi-cup-straw" : "bi-basket2-fill")"></i>
                                         </div>
                                     }
                                     <div style="min-width:0;">
-                                        <span class="badge rounded-pill px-2 py-0 mb-1" style="background:rgba(56,189,248,0.14);color:#38BDF8;font-size:0.68rem;">@catName</span>
+                                        <span class="badge rounded-pill px-2 py-0 mb-1" style="background:rgba(245,185,66,0.16);color:#F5B942;font-size:0.68rem;">@catName</span>
                                         <h5 class="text-white fw-bold mb-1" style="font-size:0.98rem;">@combo.Name</h5>
                                         @if (!string.IsNullOrWhiteSpace(combo.Description))
                                         {
@@ -1027,15 +1535,15 @@
                                         <div class="fw-bolder text-warning" style="font-family:'Space Grotesk',sans-serif;font-size:1.05rem;">
                                             @combo.Price.ToString("N0") ₫
                                         </div>
-                                        <div class="small text-emerald-400 combo-line-sub d-none" style="color:#34D399;font-size:0.74rem;"></div>
+                                        <div class="small combo-line-sub d-none" style="color:#4ade80;font-size:0.74rem;"></div>
                                     </div>
 
-                                    <div class="bk-qty-controls">
-                                        <button type="button" class="bk-qty-btn btn-outline-secondary bg-dark text-white combo-minus-btn" aria-label="Giảm @combo.Name">
+                                    <div class="lt-qty-controls">
+                                        <button type="button" class="lt-qty-btn btn-outline-secondary bg-dark text-white combo-minus-btn" aria-label="Giảm @combo.Name">
                                             <i class="bi bi-dash"></i>
                                         </button>
                                         <span class="text-white fw-bold font-monospace px-2 combo-qty-val" style="min-width:24px;text-align:center;">0</span>
-                                        <button type="button" class="bk-qty-btn bg-warning text-dark combo-plus-btn" aria-label="Tăng @combo.Name">
+                                        <button type="button" class="lt-qty-btn bg-danger text-white combo-plus-btn" aria-label="Tăng @combo.Name">
                                             <i class="bi bi-plus"></i>
                                         </button>
                                     </div>
@@ -1050,11 +1558,10 @@
         <!-- ══════════════════════════════════════════════════════════════════ -->
         <!-- STEP 3: XÁC NHẬN & THANH TOÁN                                      -->
         <!-- ══════════════════════════════════════════════════════════════════ -->
-        <div id="bookingStep3" class="bk-step-panel">
-            <div class="bk-checkout-grid">
-                <!-- Left Column: Order Review + Payment Options -->
+        <div id="bookingStep3" class="lt-step-panel">
+            <div class="lt-checkout-grid">
                 <div class="d-flex flex-column gap-3">
-                    <div class="bk-section-card">
+                    <div class="lt-section-card">
                         <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom border-secondary border-opacity-25">
                             <h3 class="text-white fw-bold mb-0" style="font-size:1.1rem;">
                                 <i class="bi bi-ticket-detailed text-danger me-2"></i>Chi Tiết Ghế &amp; Bắp Nước
@@ -1063,7 +1570,7 @@
 
                         <div class="d-flex flex-column gap-3 small">
                             <div class="p-3 rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2"
-                                 style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+                                 style="background:var(--lt-surface);border:1px solid rgba(255,255,255,0.08);">
                                 <div>
                                     <div class="text-white-50 mb-1">Ghế đã chọn (<span id="step3SeatCount">0</span> ghế)</div>
                                     <div class="text-white fw-bold fs-6" id="step3SeatNames">—</div>
@@ -1077,7 +1584,7 @@
                             </div>
 
                             <div class="p-3 rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2"
-                                 style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+                                 style="background:var(--lt-surface);border:1px solid rgba(255,255,255,0.08);">
                                 <div style="min-width:0;flex:1;">
                                     <div class="text-white-50 mb-1">Combo Bắp &amp; Nước</div>
                                     <div class="text-info fw-semibold" id="step3ComboNames">Không chọn combo</div>
@@ -1092,34 +1599,21 @@
                         </div>
                     </div>
 
-                    <div class="bk-section-card">
+                    <div class="lt-section-card">
                         <h3 class="text-white fw-bold mb-3" style="font-size:1.1rem;">
-                            <i class="bi bi-wallet2 text-warning me-2"></i>Phương Thức Thanh Toán
+                            <i class="bi bi-wallet2 text-danger me-2"></i>Phương Thức Thanh Toán
                         </h3>
 
                         <div class="d-flex flex-column gap-2 mb-3">
-                            <label class="bk-pay-option">
+                            <label class="lt-pay-option">
                                 <input type="radio" name="paymentMethodRadio" value="VnPay" checked class="form-check-input m-0" />
                                 <div>
                                     <div class="text-white fw-bold small">Cổng VNPAY (QR / ATM Nội Địa / Thẻ Quốc Tế)</div>
                                     <div class="text-white-50" style="font-size:0.75rem;">
-                                        Tạm khóa ghế trong @holdMinutes phút khi chuyển sang cổng VNPAY • Gửi vé QR qua Gmail
+                                        Thanh toán qua cổng VNPAY • Nhận mã vé QR qua email
                                     </div>
                                 </div>
                             </label>
-
-                            @if (isStaffOrAdmin)
-                            {
-                                <label class="bk-pay-option">
-                                    <input type="radio" name="paymentMethodRadio" value="Cash" class="form-check-input m-0" />
-                                    <div>
-                                        <div class="text-white fw-bold small">POS Thu Tiền Mặt Tại Quầy (Staff / Admin)</div>
-                                        <div class="text-white-50" style="font-size:0.75rem;">
-                                            Xuất vé trực tiếp ngay lập tức • Tự động bỏ qua luật ghế lẻ
-                                        </div>
-                                    </div>
-                                </label>
-                            }
                         </div>
 
                         @if (needsAgeConfirm)
@@ -1135,13 +1629,9 @@
                     </div>
                 </div>
 
-                <!-- Right Column: Sticky Final Summary & CTA -->
-                <div class="bk-summary-card">
+                <div class="lt-summary-card">
                     <div class="d-flex align-items-center justify-content-between mb-3 pb-3 border-bottom border-secondary border-opacity-25">
                         <div>
-                            <span class="badge rounded-pill px-3 py-1 mb-1" style="background:rgba(255,46,85,0.16);color:#FF8FA3;font-size:0.72rem;">
-                                BƯỚC 3 / 3 • TỔNG KẾT ĐƠN
-                            </span>
                             <h4 class="text-white fw-bold mb-0" style="font-size:1.12rem;">@(showtime?.MovieTitle ?? "Suất chiếu")</h4>
                         </div>
                         <i class="bi bi-receipt-cutoff fs-2 text-warning"></i>
@@ -1173,12 +1663,12 @@
 
                     <div class="p-2 px-3 rounded-3 mb-3 small" style="background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.22);color:#93C5FD;">
                         <i class="bi bi-clock-history me-1"></i>
-                        Ghế chỉ khóa khi bạn bấm <strong>Thanh Toán</strong> (TTL <strong>@holdMinutes phút</strong>, đồng bộ VNPay).
+                        Ghế sẽ được giữ trong <strong>@holdMinutes phút</strong> sau khi bấm <strong>Thanh Toán</strong>.
                     </div>
 
                     <div id="step3Feedback" class="alert d-none py-2 px-3 small mb-3" data-persist-alert="true"></div>
 
-                    <button type="button" id="desktopCheckoutBtn" class="bk-btn-primary w-100 py-3 mb-2">
+                    <button type="button" id="desktopCheckoutBtn" class="lt-btn-primary w-100 py-3 mb-2">
                         <span>Thanh Toán &amp; Giữ Ghế (@holdMinutes Phút)</span>
                         <i class="bi bi-arrow-right"></i>
                     </button>
@@ -1202,26 +1692,27 @@
     </div>
 </section>
 
-<!-- Universal Sticky Bottom Action Bar (All Devices) -->
-<div class="bk-action-bar" id="bookingActionBar" data-step="1" aria-live="polite">
-    <div class="bk-action-bar-inner">
-        <div class="bk-bar-summary">
-            <div>
+<!-- Lotte Sticky Bottom Action Bar (Visible when >= 1 seat selected) -->
+<div class="lt-action-bar" id="bookingActionBar" data-step="1" aria-live="polite">
+    <div class="lt-action-bar-inner">
+        <div class="lt-bar-summary">
+            <div style="min-width:0;flex:1;">
                 <div class="text-white-50" style="font-size:0.74rem;" id="barDetailTitle">Ghế đã chọn</div>
-                <div class="text-white fw-bold small text-truncate" style="max-width:380px;" id="barDetailValue">Chưa chọn</div>
+                <div class="lt-bar-chips" id="barSelectedChips"></div>
+                <div class="text-white fw-bold small text-truncate d-none" style="max-width:100%;" id="barDetailValue">Chưa chọn</div>
             </div>
-            <div class="ps-md-3 border-md-start border-secondary border-opacity-25">
+            <div class="ps-md-3 border-md-start border-secondary border-opacity-25 flex-shrink-0">
                 <div class="text-white-50" style="font-size:0.74rem;" id="barSubtotalCaption">Tạm tính</div>
-                <div class="fw-bolder" style="color:#F5B942;font-family:'Space Grotesk',sans-serif;font-size:1.35rem;line-height:1.1;" id="barTotalPrice">0 ₫</div>
+                <div class="fw-bolder" style="color:#F5B942;font-family:'Space Grotesk',sans-serif;font-size:1.38rem;line-height:1.1;" id="barTotalPrice">0 ₫</div>
             </div>
         </div>
 
-        <div class="bk-bar-actions">
+        <div class="lt-bar-actions">
             <button type="button" id="barBackBtn" class="btn btn-outline-light rounded-3 px-3 d-none" style="min-height:46px;">
                 <i class="bi bi-arrow-left"></i>
                 <span class="ms-1" id="barBackText">Quay lại</span>
             </button>
-            <button type="button" id="barNextBtn" class="bk-btn-primary">
+            <button type="button" id="barNextBtn" class="lt-btn-primary">
                 <span id="barNextText">Tiếp tục</span>
                 <i class="bi bi-arrow-right"></i>
             </button>
@@ -1245,23 +1736,31 @@
             var maxSeats = @maxSeats;
             var holdMinutes = @holdMinutes;
             var needsAgeConfirm = @(needsAgeConfirm.ToString().ToLower());
-            var isStaffOrAdmin = @(isStaffOrAdmin.ToString().ToLower());
+            var defaultInspectorHtml = '<i class="bi bi-info-circle text-info"></i><span>Chọn ghế trên sơ đồ • Tối đa <strong>' + maxSeats + ' ghế</strong>/đơn</span>';
 
             var currentStep = 1;
-            var manualZoom100 = false;
+            var zoomMode = 'fit';
+            var targetSeatCount = 0;
             var selectedIds = new Set();
             var comboCounts = {};
             var isSubmitting = false;
 
-            // DOM references
             var stepPanels = {
                 1: document.getElementById('bookingStep1'),
                 2: document.getElementById('bookingStep2'),
                 3: document.getElementById('bookingStep3')
             };
-            var stepperBtns = Array.from(document.querySelectorAll('#bookingStepper .bk-step-btn'));
+            var stepperBtns = Array.from(document.querySelectorAll('#bookingStepper .lt-step-btn'));
+            var guestQtyBtns = Array.from(document.querySelectorAll('#guestQtyBar .lt-guest-btn'));
+            var quickStartBtns = Array.from(document.querySelectorAll('#seatMapLockOverlay [data-quick-qty]'));
+            var guestQtyMinus = document.getElementById('guestQtyMinus');
+            var guestQtyPlus = document.getElementById('guestQtyPlus');
+            var guestQtyDisplay = document.getElementById('guestQtyDisplay');
+            var seatProgressBadge = document.getElementById('seatProgressBadge');
+            var seatMapShell = document.getElementById('seatMapShell');
             var actionBar = document.getElementById('bookingActionBar');
             var barDetailTitle = document.getElementById('barDetailTitle');
+            var barSelectedChips = document.getElementById('barSelectedChips');
             var barDetailValue = document.getElementById('barDetailValue');
             var barSubtotalCaption = document.getElementById('barSubtotalCaption');
             var barTotalPrice = document.getElementById('barTotalPrice');
@@ -1273,13 +1772,14 @@
             var step1ValidationAlert = document.getElementById('step1ValidationAlert');
             var globalSeatNotice = document.getElementById('globalSeatNotice');
             var step3Feedback = document.getElementById('step3Feedback');
+            var seatHoverInfo = document.getElementById('seatHoverInfo');
+            var availableCounter = document.getElementById('availableSeatsCounter');
+            var clearAllSeatsBtn = document.getElementById('clearAllSeatsBtn');
 
             var seatViewport = document.getElementById('seatViewport');
             var seatMatrixWrap = document.getElementById('seatMatrixWrap');
             var seatMatrix = document.getElementById('seatMatrix');
-            var toggleZoomBtn = document.getElementById('toggleZoomFitBtn');
-            var zoomBtnLabel = document.getElementById('zoomBtnLabel');
-            var posModeSwitch = document.getElementById('posModeSwitch');
+            var zoomBtns = Array.from(document.querySelectorAll('.lt-zoom-btn'));
 
             var vnpayForm = document.getElementById('vnpay-form');
             var vnpaySeatIdsInput = document.getElementById('vnpaySeatIdsInput');
@@ -1292,23 +1792,137 @@
                 return Math.round(amount).toLocaleString('vi-VN') + ' ₫';
             }
 
-            // Responsive Seat Map Auto-Fit Scale
+            function renderSeatInner(btn, state) {
+                var seatNum = btn.getAttribute('data-seat-number') || '';
+                if (state === 'Maintenance') {
+                    btn.innerHTML = '<i class="bi bi-wrench" aria-hidden="true"></i>';
+                } else if (state === 'Booked') {
+                    btn.innerHTML = '<i class="bi bi-x-lg" aria-hidden="true"></i>';
+                } else if (state === 'Pending') {
+                    btn.innerHTML = '<i class="bi bi-clock-fill" aria-hidden="true"></i>';
+                } else {
+                    btn.textContent = seatNum;
+                }
+            }
+
+            function getAvailableSeatCount() {
+                return document.querySelectorAll('.lt-seat[data-seat-state="Available"]').length;
+            }
+
+            function refreshAvailableCounter() {
+                if (!availableCounter) return;
+                availableCounter.textContent = String(getAvailableSeatCount());
+            }
+
+            function getMaxAllowedGuests() {
+                var avail = getAvailableSeatCount();
+                return Math.min(maxSeats, avail);
+            }
+
+            function syncGuestQtyControls() {
+                var avail = getAvailableSeatCount();
+                var maxAllowed = getMaxAllowedGuests();
+
+                guestQtyBtns.forEach(function (btn) {
+                    var q = parseInt(btn.getAttribute('data-qty') || '0', 10);
+                    btn.classList.toggle('is-active', targetSeatCount === q);
+                    btn.disabled = q > avail;
+                });
+
+                quickStartBtns.forEach(function (btn) {
+                    var q = parseInt(btn.getAttribute('data-quick-qty') || '0', 10);
+                    btn.disabled = q > avail;
+                });
+
+                if (guestQtyDisplay) {
+                    guestQtyDisplay.textContent = String(targetSeatCount);
+                }
+                if (guestQtyMinus) {
+                    guestQtyMinus.disabled = targetSeatCount <= 0;
+                }
+                if (guestQtyPlus) {
+                    guestQtyPlus.disabled = targetSeatCount >= maxAllowed;
+                }
+                if (seatMapShell) {
+                    seatMapShell.classList.toggle('is-locked', targetSeatCount === 0);
+                }
+            }
+
+            function setTargetSeatCount(newQty) {
+                var maxAllowed = getMaxAllowedGuests();
+                var clamped = Math.max(0, Math.min(maxAllowed, parseInt(newQty || '0', 10)));
+                if (clamped === targetSeatCount) return;
+
+                var resetMessage = null;
+                if (selectedIds.size > clamped) {
+                    selectedIds.clear();
+                    document.querySelectorAll('.lt-seat.seat-selected').forEach(function (b) {
+                        b.classList.remove('seat-selected');
+                    });
+                    if (clamped > 0) {
+                        resetMessage = 'Đã đặt lại các ghế đã chọn để khớp với số lượng ' + clamped + ' người.';
+                    }
+                }
+
+                targetSeatCount = clamped;
+                syncGuestQtyControls();
+                updateUI();
+
+                if (step1ValidationAlert && resetMessage) {
+                    step1ValidationAlert.classList.remove('d-none');
+                    step1ValidationAlert.textContent = resetMessage;
+                }
+            }
+
+            guestQtyBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (btn.disabled) return;
+                    setTargetSeatCount(parseInt(btn.getAttribute('data-qty') || '0', 10));
+                });
+            });
+
+            quickStartBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (btn.disabled) return;
+                    setTargetSeatCount(parseInt(btn.getAttribute('data-quick-qty') || '0', 10));
+                });
+            });
+
+            if (guestQtyMinus) {
+                guestQtyMinus.addEventListener('click', function () {
+                    if (guestQtyMinus.disabled) return;
+                    setTargetSeatCount(targetSeatCount - 1);
+                });
+            }
+
+            if (guestQtyPlus) {
+                guestQtyPlus.addEventListener('click', function () {
+                    if (guestQtyPlus.disabled) return;
+                    setTargetSeatCount(targetSeatCount + 1);
+                });
+            }
+
+            // Responsive Seat Map Auto-Fit & Zoom Scale
             function applySeatMatrixScale() {
                 if (!seatViewport || !seatMatrixWrap || !seatMatrix) return;
                 seatMatrixWrap.style.transform = '';
                 seatMatrixWrap.style.height = '';
                 seatMatrixWrap.style.width = '';
 
-                if (manualZoom100) {
-                    if (zoomBtnLabel) zoomBtnLabel.textContent = 'Thu vừa màn hình';
-                    return;
-                }
-
-                if (zoomBtnLabel) zoomBtnLabel.textContent = 'Phóng to 100%';
-                var availW = Math.max(240, seatViewport.clientWidth - 8);
                 var natW = seatMatrix.scrollWidth;
                 var natH = seatMatrix.scrollHeight;
 
+                if (zoomMode === '125') {
+                    seatMatrixWrap.style.transform = 'scale(1.25)';
+                    seatMatrixWrap.style.width = Math.ceil(natW * 1.25) + 'px';
+                    seatMatrixWrap.style.height = Math.ceil(natH * 1.25) + 'px';
+                    return;
+                }
+                if (zoomMode === '100') {
+                    return;
+                }
+
+                var availW = Math.max(240, seatViewport.clientWidth - 8);
                 if (natW > availW) {
                     var scale = Math.max(0.42, availW / natW);
                     seatMatrixWrap.style.transform = 'scale(' + scale.toFixed(4) + ')';
@@ -1317,12 +1931,14 @@
                 }
             }
 
-            if (toggleZoomBtn) {
-                toggleZoomBtn.addEventListener('click', function () {
-                    manualZoom100 = !manualZoom100;
+            zoomBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    zoomMode = btn.getAttribute('data-zoom-mode') || 'fit';
+                    zoomBtns.forEach(function (b) { b.classList.toggle('is-active', b === btn); });
                     applySeatMatrixScale();
                 });
-            }
+            });
+
             window.addEventListener('resize', applySeatMatrixScale);
             if (window.ResizeObserver && seatViewport) {
                 new ResizeObserver(applySeatMatrixScale).observe(seatViewport);
@@ -1347,30 +1963,8 @@
                 tickCd();
             }
 
-            function isPosModeSelected() {
-                if (!isStaffOrAdmin) return false;
-                var radio = document.querySelector('input[name="paymentMethodRadio"]:checked');
-                return (radio && radio.value === 'Cash') || (posModeSwitch && posModeSwitch.checked);
-            }
-
-            if (posModeSwitch) {
-                posModeSwitch.addEventListener('change', function () {
-                    var targetVal = posModeSwitch.checked ? 'Cash' : 'VnPay';
-                    var r = document.querySelector('input[name="paymentMethodRadio"][value="' + targetVal + '"]');
-                    if (r) r.checked = true;
-                    updateUI();
-                });
-            }
-
-            document.querySelectorAll('input[name="paymentMethodRadio"]').forEach(function (r) {
-                r.addEventListener('change', function () {
-                    if (posModeSwitch) posModeSwitch.checked = (r.value === 'Cash');
-                    updateUI();
-                });
-            });
-
             function collectSeatsData() {
-                return Array.from(document.querySelectorAll('.bk-seat')).map(function (btn) {
+                return Array.from(document.querySelectorAll('.lt-seat')).map(function (btn) {
                     var state = btn.getAttribute('data-seat-state') || 'Available';
                     return {
                         seatId: parseInt(btn.getAttribute('data-seat-id'), 10),
@@ -1406,8 +2000,48 @@
             }
 
             function clearOrphanHighlights() {
-                document.querySelectorAll('.bk-seat.seat-orphan-warn').forEach(function (el) {
+                document.querySelectorAll('.lt-seat.seat-orphan-warn').forEach(function (el) {
                     el.classList.remove('seat-orphan-warn');
+                });
+            }
+
+            function deselectSeatOrPair(seatId) {
+                var btn = document.getElementById('seat-btn-' + seatId);
+                var grp = btn ? btn.getAttribute('data-couple-group') : '';
+                if (grp) {
+                    document.querySelectorAll('.lt-seat[data-couple-group="' + grp + '"]').forEach(function (b) {
+                        selectedIds.delete(parseInt(b.getAttribute('data-seat-id'), 10));
+                        b.classList.remove('seat-selected');
+                    });
+                } else {
+                    selectedIds.delete(seatId);
+                    if (btn) btn.classList.remove('seat-selected');
+                }
+                updateUI();
+            }
+
+            function renderSelectedChips(chosen) {
+                if (!barSelectedChips) return;
+                barSelectedChips.innerHTML = '';
+                var seenGroups = new Set();
+
+                chosen.forEach(function (s) {
+                    if (s.coupleGroupId && seenGroups.has(s.coupleGroupId)) return;
+                    var label = s.seatNumber;
+                    if (s.coupleGroupId) {
+                        seenGroups.add(s.coupleGroupId);
+                        var pairSeats = chosen.filter(function (x) { return x.coupleGroupId === s.coupleGroupId; });
+                        label = pairSeats.map(function (x) { return x.seatNumber; }).join(' + ');
+                    }
+                    var chip = document.createElement('button');
+                    chip.type = 'button';
+                    chip.className = 'lt-seat-chip';
+                    chip.setAttribute('aria-label', 'Bỏ chọn ghế ' + label);
+                    chip.innerHTML = '<span>' + label + '</span><i class="bi bi-x"></i>';
+                    chip.addEventListener('click', function () {
+                        deselectSeatOrPair(s.seatId);
+                    });
+                    barSelectedChips.appendChild(chip);
                 });
             }
 
@@ -1416,7 +2050,7 @@
                 var chosen = allSeats.filter(function (s) { return selectedIds.has(s.seatId); });
                 var validation = chosen.length > 0
                     ? window.CinemaSeatValidator.validate(allSeats, selectedIds, {
-                        bypassOrphanRule: isPosModeSelected(),
+                        bypassOrphanRule: false,
                         maxSeats: maxSeats
                     })
                     : { isValid: false, errorMessage: null, offendingSeatIds: [] };
@@ -1425,7 +2059,8 @@
 
             function goToStep(targetStep) {
                 var state = getValidationState();
-                if (targetStep > 1 && (state.chosen.length === 0 || !state.validation.isValid)) {
+                var countMatched = targetSeatCount > 0 && state.chosen.length === targetSeatCount;
+                if (targetStep > 1 && (!countMatched || !state.validation.isValid)) {
                     targetStep = 1;
                 }
                 currentStep = targetStep;
@@ -1461,7 +2096,10 @@
                     ? combos.map(function (c) { return c.name + ' x' + c.quantity; }).join(', ')
                     : 'Không chọn combo';
 
-                // Hidden form sync
+                if (clearAllSeatsBtn) {
+                    clearAllSeatsBtn.classList.toggle('d-none', chosen.length === 0);
+                }
+
                 if (vnpaySeatIdsInput) vnpaySeatIdsInput.value = Array.from(selectedIds).join(',');
                 if (vnpayCombosJsonInput) {
                     vnpayCombosJsonInput.value = JSON.stringify(combos.map(function (c) {
@@ -1469,15 +2107,38 @@
                     }));
                 }
 
-                // Stepper meta & states
+                var countMatched = targetSeatCount > 0 && chosen.length === targetSeatCount;
+                var seatStepOk = countMatched && validation.isValid;
+
                 var s1Sub = document.getElementById('step1MetaSub');
                 var s2Sub = document.getElementById('step2MetaSub');
                 var s3Sub = document.getElementById('step3MetaSub');
-                if (s1Sub) s1Sub.textContent = chosen.length ? (chosen.length + ' ghế: ' + seatNames) : 'Chạm để chọn vị trí';
+                if (s1Sub) {
+                    if (targetSeatCount > 0) {
+                        s1Sub.textContent = chosen.length + '/' + targetSeatCount + ' ghế' + (chosen.length ? (': ' + seatNames) : '');
+                    } else {
+                        s1Sub.textContent = chosen.length ? (chosen.length + ' ghế: ' + seatNames) : 'Chạm để chọn vị trí';
+                    }
+                }
                 if (s2Sub) s2Sub.textContent = combos.length ? (combos.reduce(function (a, b) { return a + b.quantity; }, 0) + ' món (' + formatVnd(comboTotal) + ')') : 'Bỏ qua hoặc chọn thêm';
                 if (s3Sub) s3Sub.textContent = chosen.length ? formatVnd(grandTotal) : ('Giữ vé ' + holdMinutes + ' phút');
 
-                var seatStepOk = chosen.length > 0 && validation.isValid;
+                if (seatProgressBadge) {
+                    seatProgressBadge.classList.remove('is-idle', 'is-partial', 'is-complete');
+                    if (targetSeatCount === 0) {
+                        seatProgressBadge.classList.add('is-idle');
+                        seatProgressBadge.innerHTML = '<i class="bi bi-info-circle"></i><span>Chọn số lượng người để mở sơ đồ</span>';
+                    } else if (chosen.length < targetSeatCount) {
+                        seatProgressBadge.classList.add('is-partial');
+                        seatProgressBadge.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Đã chọn ' + chosen.length + ' / ' + targetSeatCount + ' ghế (còn ' + (targetSeatCount - chosen.length) + ')</span>';
+                    } else {
+                        seatProgressBadge.classList.add('is-complete');
+                        seatProgressBadge.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>Đã chọn đủ ' + chosen.length + ' / ' + targetSeatCount + ' ghế</span>';
+                    }
+                }
+
+                syncGuestQtyControls();
+
                 stepperBtns.forEach(function (btn) {
                     var s = parseInt(btn.getAttribute('data-step-target'), 10);
                     btn.classList.toggle('is-active', s === currentStep);
@@ -1485,7 +2146,6 @@
                     btn.disabled = (s > 1 && !seatStepOk);
                 });
 
-                // Step 1 validation feedback
                 if (chosen.length === 0) {
                     if (step1ValidationAlert) step1ValidationAlert.classList.add('d-none');
                 } else if (!validation.isValid) {
@@ -1501,7 +2161,6 @@
                     if (step1ValidationAlert) step1ValidationAlert.classList.add('d-none');
                 }
 
-                // Step 3 Summary fields
                 var setTxt = function (id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
                 setTxt('step3SeatCount', String(chosen.length));
                 setTxt('step3SeatNames', chosen.length ? seatNames : '—');
@@ -1513,23 +2172,34 @@
                 setTxt('summaryGrandTotal', formatVnd(grandTotal));
                 if (desktopCheckoutBtn) desktopCheckoutBtn.disabled = !seatStepOk || isSubmitting;
 
-                // Sticky Bottom Action Bar (All Devices)
                 if (actionBar) {
                     actionBar.setAttribute('data-step', String(currentStep));
                     actionBar.classList.toggle('is-visible', chosen.length > 0);
                 }
 
                 if (currentStep === 1) {
-                    if (barDetailTitle) barDetailTitle.textContent = 'Ghế đã chọn (' + chosen.length + ' ghế)';
-                    if (barDetailValue) barDetailValue.textContent = seatNames || 'Chưa chọn';
+                    if (barDetailTitle) {
+                        barDetailTitle.textContent = 'Ghế đã chọn (' + chosen.length + '/' + targetSeatCount + ' ghế)';
+                    }
+                    renderSelectedChips(chosen);
+                    if (barSelectedChips) barSelectedChips.classList.remove('d-none');
+                    if (barDetailValue) barDetailValue.classList.add('d-none');
                     if (barSubtotalCaption) barSubtotalCaption.textContent = 'Tạm tính tiền vé';
                     if (barTotalPrice) barTotalPrice.textContent = formatVnd(seatTotal);
                     if (barBackBtn) barBackBtn.classList.add('d-none');
-                    if (barNextText) barNextText.textContent = 'Tiếp tục';
+                    if (barNextText) {
+                        barNextText.textContent = (chosen.length < targetSeatCount)
+                            ? ('Chọn thêm ' + (targetSeatCount - chosen.length) + ' ghế')
+                            : 'Tiếp tục';
+                    }
                     if (barNextBtn) barNextBtn.disabled = !seatStepOk;
                 } else if (currentStep === 2) {
                     if (barDetailTitle) barDetailTitle.textContent = 'Ghế ' + seatNames + (combos.length ? ' + ' + combos.reduce(function (a, b) { return a + b.quantity; }, 0) + ' combo' : '');
-                    if (barDetailValue) barDetailValue.textContent = combos.length ? comboNames : 'Chưa chọn bắp nước (có thể bỏ qua)';
+                    if (barSelectedChips) barSelectedChips.classList.add('d-none');
+                    if (barDetailValue) {
+                        barDetailValue.classList.remove('d-none');
+                        barDetailValue.textContent = combos.length ? comboNames : 'Chưa chọn bắp nước (có thể bỏ qua)';
+                    }
                     if (barSubtotalCaption) barSubtotalCaption.textContent = 'Tạm tính (Vé + Combo)';
                     if (barTotalPrice) barTotalPrice.textContent = formatVnd(grandTotal);
                     if (barBackBtn) barBackBtn.classList.remove('d-none');
@@ -1538,7 +2208,11 @@
                     if (barNextBtn) barNextBtn.disabled = !seatStepOk;
                 } else {
                     if (barDetailTitle) barDetailTitle.textContent = 'Tổng thanh toán (' + chosen.length + ' ghế)';
-                    if (barDetailValue) barDetailValue.textContent = seatNames + (combos.length ? ' • ' + comboNames : '');
+                    if (barSelectedChips) barSelectedChips.classList.add('d-none');
+                    if (barDetailValue) {
+                        barDetailValue.classList.remove('d-none');
+                        barDetailValue.textContent = seatNames + (combos.length ? ' • ' + comboNames : '');
+                    }
                     if (barSubtotalCaption) barSubtotalCaption.textContent = 'Thành tiền';
                     if (barTotalPrice) barTotalPrice.textContent = formatVnd(grandTotal);
                     if (barBackBtn) barBackBtn.classList.remove('d-none');
@@ -1552,7 +2226,16 @@
                 }
             }
 
-            // Stepper clicks
+            if (clearAllSeatsBtn) {
+                clearAllSeatsBtn.addEventListener('click', function () {
+                    selectedIds.clear();
+                    document.querySelectorAll('.lt-seat.seat-selected').forEach(function (b) {
+                        b.classList.remove('seat-selected');
+                    });
+                    updateUI();
+                });
+            }
+
             stepperBtns.forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     if (btn.disabled) return;
@@ -1561,10 +2244,43 @@
                 });
             });
 
-            // Seat click handlers
-            document.querySelectorAll('.bk-seat').forEach(function (btn) {
+            // Hover / focus / tap seat inspector + Couple pair synchronized hover
+            function showSeatInspector(btn) {
+                if (!seatHoverInfo) return;
+                var num = btn.getAttribute('data-seat-number') || '';
+                var type = btn.getAttribute('data-seat-type') || 'Standard';
+                var price = parseFloat(btn.getAttribute('data-seat-price') || '0');
+                var state = btn.getAttribute('data-seat-state') || 'Available';
+                var stateTag = state === 'Booked' ? ' • Đã đặt' : (state === 'Pending' ? ' • Đang giữ' : (state === 'Maintenance' ? ' • Bảo trì' : ''));
+                var label = type === 'Couple' ? ('Ghế Đôi ' + num + ' (chọn theo cặp)') : ('Ghế ' + num + ' (' + type + ')');
+                seatHoverInfo.innerHTML = '<i class="bi bi-ticket-perforated-fill text-danger"></i><span><strong class="text-white">' + label + '</strong> — <strong class="text-warning">' + formatVnd(price) + '</strong>' + stateTag + '</span>';
+            }
+
+            document.querySelectorAll('.lt-seat').forEach(function (btn) {
+                btn.addEventListener('mouseenter', function () {
+                    showSeatInspector(btn);
+                    var grp = btn.getAttribute('data-couple-group');
+                    if (grp) {
+                        document.querySelectorAll('.lt-seat[data-couple-group="' + grp + '"]').forEach(function (b) {
+                            b.classList.add('is-pair-hover');
+                        });
+                    }
+                });
+
+                btn.addEventListener('mouseleave', function () {
+                    var grp = btn.getAttribute('data-couple-group');
+                    if (grp) {
+                        document.querySelectorAll('.lt-seat[data-couple-group="' + grp + '"]').forEach(function (b) {
+                            b.classList.remove('is-pair-hover');
+                        });
+                    }
+                    if (seatHoverInfo) seatHoverInfo.innerHTML = defaultInspectorHtml;
+                });
+
                 btn.addEventListener('click', function () {
                     if (btn.disabled) return;
+                    if (targetSeatCount === 0) return;
+                    showSeatInspector(btn);
                     if (globalSeatNotice) globalSeatNotice.classList.add('d-none');
 
                     var sid = parseInt(btn.getAttribute('data-seat-id'), 10);
@@ -1572,15 +2288,21 @@
                     var targetBtns = [btn];
 
                     if (coupleGrp) {
-                        targetBtns = Array.from(document.querySelectorAll('.bk-seat[data-couple-group="' + coupleGrp + '"]'));
+                        targetBtns = Array.from(document.querySelectorAll('.lt-seat[data-couple-group="' + coupleGrp + '"]'));
                         if (targetBtns.some(function (b) { return b.disabled; })) return;
                     }
 
                     var removing = selectedIds.has(sid);
-                    if (!removing && !isPosModeSelected() && selectedIds.size + targetBtns.length > maxSeats) {
+                    if (!removing && selectedIds.size + targetBtns.length > targetSeatCount) {
                         if (step1ValidationAlert) {
                             step1ValidationAlert.classList.remove('d-none');
-                            step1ValidationAlert.textContent = 'Mỗi đơn trực tuyến chỉ được chọn tối đa ' + maxSeats + ' ghế.';
+                            if (coupleGrp && targetSeatCount < 2) {
+                                step1ValidationAlert.textContent = 'Ghế Đôi gồm 2 chỗ ngồi. Vui lòng chọn từ 2 người trở lên hoặc chọn ghế đơn (Thường / VIP).';
+                            } else if (coupleGrp) {
+                                step1ValidationAlert.textContent = 'Bạn chỉ còn ' + (targetSeatCount - selectedIds.size) + ' ghế cần chọn (' + selectedIds.size + '/' + targetSeatCount + '). Ghế Đôi cần chọn cả cặp 2 chỗ.';
+                            } else {
+                                step1ValidationAlert.textContent = 'Bạn đã chọn đủ ' + targetSeatCount + '/' + targetSeatCount + ' ghế. Bấm vào ghế đang chọn để bỏ bớt, hoặc tăng số lượng người ở trên.';
+                            }
                         }
                         return;
                     }
@@ -1599,10 +2321,10 @@
                 });
             });
 
-            // Combo category filters & +/- buttons (max 10 per combo to match server clamp)
-            document.querySelectorAll('#comboCategoryFilters .bk-cat-chip').forEach(function (chip) {
+            // Combo category filters & +/- buttons (max 10 per combo)
+            document.querySelectorAll('#comboCategoryFilters .lt-cat-chip').forEach(function (chip) {
                 chip.addEventListener('click', function () {
-                    document.querySelectorAll('#comboCategoryFilters .bk-cat-chip').forEach(function (c) { c.classList.remove('active'); });
+                    document.querySelectorAll('#comboCategoryFilters .lt-cat-chip').forEach(function (c) { c.classList.remove('active'); });
                     chip.classList.add('active');
                     var cat = chip.getAttribute('data-cat') || 'All';
                     document.querySelectorAll('.combo-picker-row').forEach(function (row) {
@@ -1651,7 +2373,6 @@
                 }
             });
 
-            // Navigation buttons
             if (barBackBtn) {
                 barBackBtn.addEventListener('click', function () {
                     if (currentStep === 2) goToStep(1);
@@ -1676,7 +2397,7 @@
             if (editCombosBtn) editCombosBtn.addEventListener('click', function () { goToStep(2); });
             if (step3BackBtn) step3BackBtn.addEventListener('click', function () { goToStep(2); });
 
-            async function processCheckout() {
+            function processCheckout() {
                 if (selectedIds.size === 0 || isSubmitting) return;
 
                 if (needsAgeConfirm && ageCheckbox && !ageCheckbox.checked) {
@@ -1688,73 +2409,13 @@
                     return;
                 }
 
-                var methodRadio = document.querySelector('input[name="paymentMethodRadio"]:checked');
-                var paymentMethod = methodRadio ? methodRadio.value : 'VnPay';
                 if (vnpayAgeInput) vnpayAgeInput.value = (!needsAgeConfirm || (ageCheckbox && ageCheckbox.checked)) ? 'true' : 'false';
 
                 isSubmitting = true;
                 updateUI();
 
-                if (paymentMethod === 'VnPay') {
-                    sessionStorage.setItem('vnpay_redirecting', 'true');
-                    vnpayForm.submit();
-                    return;
-                }
-
-                // POS Cash cho Staff/Admin
-                try {
-                    var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-                    var res = await fetch('/api/PosApi/book', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'RequestVerificationToken': csrfToken
-                        },
-                        body: JSON.stringify({
-                            showtimeId: showtimeId,
-                            seatIds: Array.from(selectedIds),
-                            combos: getSelectedCombosPayload().map(function (c) {
-                                return { comboItemId: c.comboItemId, quantity: c.quantity };
-                            }),
-                            paymentMethod: 'Cash'
-                        })
-                    });
-
-                    if (res.status === 401 || res.status === 403) {
-                        isSubmitting = false;
-                        if (step3Feedback) {
-                            step3Feedback.className = 'alert alert-danger py-2 px-3 small mb-3';
-                            step3Feedback.textContent = 'Phiên đăng nhập Staff/Admin đã hết hạn. Vui lòng đăng nhập lại.';
-                        }
-                        updateUI();
-                        return;
-                    }
-
-                    var data = {};
-                    try { data = await res.json(); } catch (err) { data = {}; }
-
-                    if (res.ok) {
-                        if (step3Feedback) {
-                            step3Feedback.className = 'alert alert-success py-2 px-3 small mb-3';
-                            step3Feedback.textContent = 'Xuất vé quầy thành công! Mã vé: ' + (data.bookingCode || '');
-                        }
-                        setTimeout(function () { window.location.reload(); }, 900);
-                    } else {
-                        isSubmitting = false;
-                        if (step3Feedback) {
-                            step3Feedback.className = 'alert alert-danger py-2 px-3 small mb-3';
-                            step3Feedback.textContent = data.message || 'Không thể xuất vé. Vui lòng kiểm tra lại sơ đồ ghế.';
-                        }
-                        updateUI();
-                    }
-                } catch (e) {
-                    isSubmitting = false;
-                    if (step3Feedback) {
-                        step3Feedback.className = 'alert alert-danger py-2 px-3 small mb-3';
-                        step3Feedback.textContent = 'Lỗi kết nối máy chủ.';
-                    }
-                    updateUI();
-                }
+                sessionStorage.setItem('vnpay_redirecting', 'true');
+                vnpayForm.submit();
             }
 
             if (desktopCheckoutBtn) desktopCheckoutBtn.addEventListener('click', processCheckout);
@@ -1780,9 +2441,11 @@
                             if (btn.getAttribute('data-seat-status') === 'Active') {
                                 btn.disabled = false;
                             }
+                            renderSeatInner(btn, btn.getAttribute('data-seat-status') === 'Maintenance' ? 'Maintenance' : 'Available');
                         } else if (payload.seatState === 'Pending') {
                             btn.classList.add('seat-pending');
                             btn.disabled = true;
+                            renderSeatInner(btn, 'Pending');
                             if (selectedIds.has(id)) {
                                 selectedIds.delete(id);
                                 btn.classList.remove('seat-selected');
@@ -1791,6 +2454,7 @@
                         } else if (payload.seatState === 'Booked') {
                             btn.classList.add('seat-booked');
                             btn.disabled = true;
+                            renderSeatInner(btn, 'Booked');
                             if (selectedIds.has(id)) {
                                 selectedIds.delete(id);
                                 btn.classList.remove('seat-selected');
@@ -1798,6 +2462,12 @@
                             }
                         }
                     });
+
+                    refreshAvailableCounter();
+                    if (selectedIds.size === 0 && targetSeatCount > getAvailableSeatCount()) {
+                        targetSeatCount = getAvailableSeatCount();
+                    }
+                    syncGuestQtyControls();
 
                     if (lostSelectedSeats) {
                         if (globalSeatNotice) {
@@ -1820,7 +2490,7 @@
 
                 conn.start().then(function () {
                     conn.invoke('JoinShowtime', showtimeId);
-                }).catch(function () { /* fallback im lặng nếu proxy chặn ws */ });
+                }).catch(function () { });
             }
 
             applySeatMatrixScale();

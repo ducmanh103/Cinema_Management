@@ -458,7 +458,7 @@ namespace CinemaManagement.Controllers
             if (string.IsNullOrWhiteSpace(modelName))
                 modelName = Environment.GetEnvironmentVariable("GEMINI_MODEL");
             if (string.IsNullOrWhiteSpace(modelName))
-                modelName = "gemini-2.5-flash";
+                modelName = "gemma-4-31b-it";
             var url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelName.Trim()}:generateContent";
 
             // Xây dựng System Instruction chứa nguyên tắc bảo mật cốt lõi và dữ liệu ngữ cảnh
@@ -571,6 +571,19 @@ namespace CinemaManagement.Controllers
                 });
             }
 
+            var generationConfigObj = new
+            {
+                temperature = 0.5,
+                maxOutputTokens = 2048
+            };
+            var safetySettingsArr = new[]
+            {
+                new { category = "HARM_CATEGORY_HARASSMENT", threshold = "BLOCK_MEDIUM_AND_ABOVE" },
+                new { category = "HARM_CATEGORY_HATE_SPEECH", threshold = "BLOCK_MEDIUM_AND_ABOVE" },
+                new { category = "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold = "BLOCK_MEDIUM_AND_ABOVE" },
+                new { category = "HARM_CATEGORY_DANGEROUS_CONTENT", threshold = "BLOCK_MEDIUM_AND_ABOVE" }
+            };
+
             var requestBody = new
             {
                 contents = contentsList,
@@ -578,41 +591,106 @@ namespace CinemaManagement.Controllers
                 {
                     parts = new[] { new { text = systemInstruction.ToString() } }
                 },
-                generationConfig = new
-                {
-                    temperature = 0.5,
-                    maxOutputTokens = 2048
-                },
-                safetySettings = new[]
-                {
-                    new { category = "HARM_CATEGORY_HARASSMENT", threshold = "BLOCK_MEDIUM_AND_ABOVE" },
-                    new { category = "HARM_CATEGORY_HATE_SPEECH", threshold = "BLOCK_MEDIUM_AND_ABOVE" },
-                    new { category = "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold = "BLOCK_MEDIUM_AND_ABOVE" },
-                    new { category = "HARM_CATEGORY_DANGEROUS_CONTENT", threshold = "BLOCK_MEDIUM_AND_ABOVE" }
-                }
+                generationConfig = generationConfigObj,
+                safetySettings = safetySettingsArr
             };
-
-            var jsonPayload = JsonSerializer.Serialize(requestBody);
-            using var reqMsg = new HttpRequestMessage(HttpMethod.Post, url)
-            {
-                Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
-            };
-            reqMsg.Headers.Add("x-goog-api-key", apiKey);
 
             var httpClient = _httpClientFactory.CreateClient("GeminiApi");
-            using var response = await httpClient.SendAsync(reqMsg);
-            if (response.IsSuccessStatusCode)
+
+            async Task<(System.Net.HttpStatusCode StatusCode, string Body)> SendGenerateRequestAsync(object body)
             {
-                var responseContent = await response.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(responseContent);
+                var payload = JsonSerializer.Serialize(body);
+                using var req = new HttpRequestMessage(HttpMethod.Post, url)
+                {
+                    Content = new StringContent(payload, Encoding.UTF8, "application/json")
+                };
+                req.Headers.Add("x-goog-api-key", apiKey);
+                using var resp = await httpClient.SendAsync(req);
+                var respText = await resp.Content.ReadAsStringAsync();
+                return (resp.StatusCode, respText);
+            }
+
+            var (statusCode, responseBodyText) = await SendGenerateRequestAsync(requestBody);
+
+            // Tự động fallback nếu model không hỗ trợ systemInstruction (HTTP 400 Developer instruction)
+            if (statusCode == System.Net.HttpStatusCode.BadRequest
+                && (responseBodyText.Contains("Developer instruction", StringComparison.OrdinalIgnoreCase)
+                    || responseBodyText.Contains("systemInstruction", StringComparison.OrdinalIgnoreCase)))
+            {
+                var fallbackContents = new List<object>();
+                bool injectedSystem = false;
+                foreach (var msg in recentHistory)
+                {
+                    if (!injectedSystem && msg.Sender == "user")
+                    {
+                        fallbackContents.Add(new
+                        {
+                            role = "user",
+                            parts = new[] { new { text = systemInstruction + "\n\nNgười dùng hỏi: " + msg.Text } }
+                        });
+                        injectedSystem = true;
+                    }
+                    else
+                    {
+                        fallbackContents.Add(new
+                        {
+                            role = msg.Sender,
+                            parts = new[] { new { text = msg.Text } }
+                        });
+                    }
+                }
+                if (!injectedSystem)
+                {
+                    fallbackContents.Insert(0, new
+                    {
+                        role = "user",
+                        parts = new[] { new { text = systemInstruction + "\n\nNgười dùng hỏi: " + message } }
+                    });
+                }
+
+                var fallbackBody = new
+                {
+                    contents = fallbackContents,
+                    generationConfig = generationConfigObj,
+                    safetySettings = safetySettingsArr
+                };
+                (statusCode, responseBodyText) = await SendGenerateRequestAsync(fallbackBody);
+            }
+
+            if ((int)statusCode >= 200 && (int)statusCode < 300)
+            {
+                using var doc = JsonDocument.Parse(responseBodyText);
                 var root = doc.RootElement;
-                if (root.TryGetProperty("candidates", out var candidates) && 
+                if (root.TryGetProperty("candidates", out var candidates) &&
                     candidates.GetArrayLength() > 0 &&
                     candidates[0].TryGetProperty("content", out var contentNode) &&
                     contentNode.TryGetProperty("parts", out var parts) &&
                     parts.GetArrayLength() > 0)
                 {
-                    var rawResponse = parts[0].GetProperty("text").GetString() ?? string.Empty;
+                    var nonThoughtTexts = new List<string>();
+                    string? lastText = null;
+                    foreach (var part in parts.EnumerateArray())
+                    {
+                        if (!part.TryGetProperty("text", out var textProp) || textProp.ValueKind != JsonValueKind.String)
+                            continue;
+
+                        var partText = textProp.GetString();
+                        if (string.IsNullOrEmpty(partText))
+                            continue;
+
+                        lastText = partText;
+                        bool isThought = part.TryGetProperty("thought", out var thoughtProp)
+                                         && thoughtProp.ValueKind == JsonValueKind.True;
+                        if (!isThought)
+                        {
+                            nonThoughtTexts.Add(partText);
+                        }
+                    }
+
+                    var rawResponse = nonThoughtTexts.Count > 0
+                        ? string.Concat(nonThoughtTexts)
+                        : (lastText ?? string.Empty);
+
                     // Lọc và loại bỏ các thẻ script/iframe nếu mô hình vô tình sinh ra
                     var safeResponse = System.Text.RegularExpressions.Regex.Replace(
                         rawResponse,
@@ -627,13 +705,12 @@ namespace CinemaManagement.Controllers
 
                     return safeResponse.Length > 4000 ? safeResponse[..4000] : safeResponse;
                 }
-                
+
                 throw new Exception("Gemini API response was successful, but could not parse the response JSON structure.");
             }
             else
             {
-                var responseError = await response.Content.ReadAsStringAsync();
-                throw new Exception($"Gemini API call failed with status code {response.StatusCode}. Error details: {responseError}");
+                throw new Exception($"Gemini API call failed with status code {statusCode}. Error details: {responseBodyText}");
             }
         }
 

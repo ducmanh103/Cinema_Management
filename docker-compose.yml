@@ -71,7 +71,7 @@ services:
       - DOTNET_GCHeapHardLimit=0x1C000000
       - ConnectionStrings__DefaultConnection=Host=postgres_db;Port=5432;Database=${DB_NAME:-CinemaManagement};Username=${DB_USER:-postgres};Password=${DB_PASSWORD};Maximum Pool Size=20;Minimum Pool Size=2;Connection Idle Lifetime=60;
       - Gemini__ApiKey=${GEMINI_API_KEY:-}
-      - Gemini__Model=${GEMINI_MODEL:-gemini-2.5-flash}
+      - Gemini__Model=${GEMINI_MODEL:-gemma-4-31b-it}
       - VnPay__TmnCode=${VNPAY_TMN_CODE:-}
       - VnPay__HashSecret=${VNPAY_HASH_SECRET:-}
       - Authentication__Google__ClientId=${GOOGLE_CLIENT_ID:-}

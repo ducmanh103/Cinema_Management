@@ -93,7 +93,7 @@ namespace CinemaManagement.Data
                     @"UPDATE ""Movies"" SET ""TrailerUrl"" = 'https://www.youtube.com/embed/YPY7J-flzE8' WHERE ""TrailerUrl"" IS NULL AND (""Title"" ILIKE '%Câm Lặng%' OR ""Title"" ILIKE '%Quiet Place%');",
                     @"UPDATE ""Movies"" SET ""TrailerUrl"" = 'https://www.youtube.com/embed/qSu6i2iFMO0' WHERE ""TrailerUrl"" IS NULL AND ""Title"" ILIKE '%Sonic%';",
                     @"UPDATE ""Movies"" SET ""TrailerUrl"" = 'https://www.youtube.com/embed/shW9i6k8cB0' WHERE ""TrailerUrl"" IS NULL AND (""Title"" ILIKE '%Nhện%' OR ""Title"" ILIKE '%Spider%');",
-                    @"UPDATE ""Movies"" SET ""TrailerUrl"" = 'https://www.youtube.com/embed/I10q6fj4n3U' WHERE ""TrailerUrl"" IS NULL AND ""Title"" ILIKE '%Titanic%';",
+                    @"UPDATE ""Movies"" SET ""TrailerUrl"" = 'https://www.youtube.com/embed/kVrqfYjkTdQ' WHERE (""TrailerUrl"" IS NULL OR ""TrailerUrl"" LIKE '%I10q6fj4n3U%') AND ""Title"" ILIKE '%Titanic%';",
                     @"UPDATE ""Movies"" SET ""TrailerUrl"" = 'https://www.youtube.com/embed/_Z3QKkl1WyM' WHERE ""TrailerUrl"" IS NULL AND (""Title"" ILIKE '%Wakanda%' OR ""Title"" ILIKE '%Báo Đen%');",
                     @"UPDATE ""Movies"" SET ""TrailerUrl"" = 'https://www.youtube.com/embed/jWM0ct-OLsM' WHERE ""TrailerUrl"" IS NULL AND ""Title"" ILIKE '%Zootopia%';",
 

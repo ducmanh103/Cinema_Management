@@ -4,9 +4,6 @@
     ViewData["Title"] = Model.Title;
     ViewBag.FullWidth = true;
 
-    bool isAdmin = (User.IsInRole("Admin") || User.IsInRole("Staff")) &&
-                   (Context.Request.Headers["Referer"].ToString().Contains("/Admin") || Context.Request.Query["admin"] == "true");
-
     var genres = ViewBag.Genres as IEnumerable<string> ?? Enumerable.Empty<string>();
     var ageClass = MovieDisplayHelper.GetAgeBadgeClassByRating(Model.AgeRating, Model.Title);
     var ageText = MovieDisplayHelper.GetAgeBadgeTextByRating(Model.AgeRating, Model.Title);
@@ -17,7 +14,6 @@
     var reviews = ViewBag.Reviews as List<CinemaManagement.Models.MovieReview> ?? new();
     bool canReview = ViewBag.CanReview ?? false;
     var myReview = ViewBag.MyReview as CinemaManagement.Models.MovieReview;
-    bool isAdminRole = User.IsInRole("Admin");
     var rating = reviewCount > 0 ? avgRating.ToString("0.0") : MovieDisplayHelper.GetMovieRating(Model.MovieId).ToString("0.0");
     var trailerUrl = MovieDisplayHelper.GetTrailerEmbedUrl(Model.Title, Model.TrailerUrl);
     var poster = string.IsNullOrWhiteSpace(Model.PosterUrl)
@@ -213,38 +209,6 @@
                     </p>
                 </div>
 
-                @if (isAdmin)
-                {
-                    <!-- Admin Box Office & Quick Controls -->
-                    <div class="p-4 rounded-4 mb-4" style="background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.35);">
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                            <div>
-                                <div class="text-info fw-bold small text-uppercase mb-1"><i class="bi bi-speedometer2 me-1"></i>Số Liệu Quản Trị Phòng Vé</div>
-                                <div class="d-flex gap-4">
-                                    <div>
-                                        <span class="text-white-50 small">Vé đã bán:</span>
-                                        <strong class="text-white ms-1">@((ViewBag.TotalTickets ?? 0).ToString("N0")) vé</strong>
-                                    </div>
-                                    <div>
-                                        <span class="text-white-50 small">Doanh thu:</span>
-                                        <strong class="text-warning ms-1">@(((decimal)(ViewBag.TotalRevenue ?? 0m)).ToString("N0")) ₫</strong>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="d-flex gap-2">
-                                <a asp-area="Admin" asp-controller="Movies" asp-action="Edit" asp-route-id="@Model.MovieId"
-                                   class="btn btn-warning btn-sm rounded-pill px-3 fw-bold">
-                                    <i class="bi bi-pencil-square me-1"></i> Sửa Phim
-                                </a>
-                                <a asp-area="Admin" asp-controller="Movies" asp-action="Index"
-                                   class="btn btn-outline-light btn-sm rounded-pill px-3">
-                                    <i class="bi bi-arrow-left me-1"></i> Quản Trị Phim
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                }
-
                 <!-- Action CTA Bar -->
                 <div class="d-flex flex-wrap gap-3">
                     <a asp-controller="Showtimes" asp-action="Index" asp-route-movieId="@Model.MovieId"
@@ -365,17 +329,13 @@
                 @foreach (var r in reviews)
                 {
                     var author = !string.IsNullOrWhiteSpace(r.User?.FullName) ? r.User!.FullName : (r.User?.Username ?? "Khán giả CinemaHub");
-                    <div class="p-3 p-sm-4 rounded-4 @(r.IsHidden ? "opacity-50" : "")" style="background:rgba(13,19,36,0.8);border:1px solid rgba(255,255,255,0.08);">
+                    <div class="p-3 p-sm-4 rounded-4" style="background:rgba(13,19,36,0.8);border:1px solid rgba(255,255,255,0.08);">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <strong class="text-white">@author</strong>
                                 <span class="badge rounded-pill px-2 py-1" style="background:rgba(16,185,129,0.15);color:#34D399;font-size:0.72rem;">
                                     <i class="bi bi-patch-check-fill me-1"></i>Đã mua vé xác thực
                                 </span>
-                                @if (r.IsHidden)
-                                {
-                                    <span class="badge bg-danger bg-opacity-25 text-danger">Đang bị ẩn (Admin)</span>
-                                }
                             </div>
                             <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3">
                                 <span class="text-warning">
@@ -385,17 +345,6 @@
                                     }
                                 </span>
                                 <span class="text-white-50 small">@r.CreatedAt.ToVietnamTime().ToString("dd/MM/yyyy HH:mm")</span>
-                                @if (isAdminRole)
-                                {
-                                    <form asp-controller="Movies" asp-action="ToggleHideReview" method="post" class="m-0">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="reviewId" value="@r.ReviewId" />
-                                        <input type="hidden" name="movieId" value="@Model.MovieId" />
-                                        <button type="submit" class="btn btn-sm @(r.IsHidden ? "btn-outline-success" : "btn-outline-danger") py-0 px-2">
-                                            @(r.IsHidden ? "Hiện lại" : "Ẩn đánh giá")
-                                        </button>
-                                    </form>
-                                }
                             </div>
                         </div>
                         @if (!string.IsNullOrWhiteSpace(r.Comment))

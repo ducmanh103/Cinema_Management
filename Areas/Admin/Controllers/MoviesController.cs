@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using System.Security.Claims;
 
 namespace CinemaManagement.Areas.Admin.Controllers
 {
@@ -85,6 +86,13 @@ namespace CinemaManagement.Areas.Admin.Controllers
             ViewBag.TotalRevenue = bookedTickets
                 .Where(t => t.BookingOrder?.Payment?.Status == "Completed" || t.Payment?.Status == "Completed")
                 .Sum(t => t.UnitPrice > 0 ? t.UnitPrice : (t.Payment?.Amount ?? 0m));
+
+            ViewBag.Reviews = await _context.MovieReviews
+                .AsNoTracking()
+                .Include(r => r.User)
+                .Where(r => r.MovieId == id)
+                .OrderByDescending(r => r.CreatedAt)
+                .ToListAsync();
 
             return View(movie);
         }
@@ -371,6 +379,40 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 TempData["Success"] = $"Đã xoá phim '{movie.Title}' thành công.";
             }
             return RedirectToAction(nameof(Index));
+        }
+
+        // POST: /Admin/Movies/ToggleHideReview
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ToggleHideReview(int reviewId, int movieId)
+        {
+            var review = await _context.MovieReviews.FindAsync(reviewId);
+            if (review == null)
+            {
+                TempData["Error"] = "Không tìm thấy đánh giá.";
+                return RedirectToAction(nameof(Details), new { id = movieId });
+            }
+
+            review.IsHidden = !review.IsHidden;
+            int? actorId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null;
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                TimestampUtc = DateTime.UtcNow,
+                ActorUsername = User.Identity?.Name,
+                ActorUserId = actorId,
+                ActorRole = User.FindFirst(ClaimTypes.Role)?.Value ?? "Admin",
+                Action = review.IsHidden ? "Review.Hidden" : "Review.Shown",
+                EntityName = "MovieReview",
+                EntityId = reviewId.ToString(),
+                Details = $"MovieId={movieId}, UserId={review.UserId}",
+                IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Path = HttpContext.Request.Path
+            });
+
+            await _context.SaveChangesAsync();
+            TempData["Success"] = review.IsHidden ? "Đã ẩn đánh giá vi phạm." : "Đã hiển thị lại đánh giá.";
+            return RedirectToAction(nameof(Details), new { id = movieId });
         }
 
         private void InvalidateMovieCaches()

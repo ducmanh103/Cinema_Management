@@ -4,10 +4,10 @@
   <img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 8" />
   <img src="https://img.shields.io/badge/C%23-12-239120?style=for-the-badge&logo=csharp&logoColor=white" alt="C# 12" />
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
+  <img src="https://img.shields.io/badge/SignalR-Realtime-512BD4?style=for-the-badge" alt="SignalR Realtime" />
   <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
   <img src="https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white" alt="Nginx" />
   <img src="https://img.shields.io/badge/Security-OWASP%20Top%2010%20Compliant-red?style=for-the-badge&logo=shield" alt="OWASP Compliant" />
-  <img src="https://img.shields.io/badge/Vulnerabilities-0%20(Clean)-brightgreen?style=for-the-badge&logo=security" alt="Zero Vulnerabilities" />
   <img src="https://img.shields.io/badge/Status-Live%20on%20Production-success?style=for-the-badge&logo=vercel" alt="Live Demo" />
 </p>
 
@@ -22,98 +22,77 @@
 
 ## 📌 Tổng Quan Dự Án (Project Overview)
 
-**CinemaHub** là nền tảng quản lý rạp chiếu phim và thương mại điện tử đặt vé trực tuyến cấp doanh nghiệp (Enterprise-grade), được thiết kế và xây dựng theo chuẩn kiến trúc nguyên khối mô-đun hoá (Modular Monolith) trên nền tảng **ASP.NET Core 8 MVC** và **PostgreSQL 16**.
+**CinemaHub** là nền tảng quản lý rạp chiếu phim và đặt vé trực tuyến theo kiến trúc **Modular Monolith** trên **ASP.NET Core 8 MVC**, **Entity Framework Core 8**, **SignalR** và **PostgreSQL 16**.
 
-Hệ thống được phát triển với trọng tâm giải quyết hai bài toán kỹ thuật phức tạp trong kỹ thuật phần mềm thực tế:
-1. **Xử lý đồng thời cao (High-Concurrency & Race Condition):** Giữ ghế thời gian thực, chống đặt trùng vé (Zero Overbooking) với cơ chế khoá ghế tạm thời và dịch vụ nền (Background Worker) tự động giải phóng tài nguyên.
-2. **Kiến trúc An toàn Thông tin Đa lớp (Defense-in-Depth):** Bảo vệ toàn diện theo tiêu chuẩn **OWASP Top 10:2021**, bảo mật AI theo **OWASP Top 10 for LLM:2025**, mã hoá dữ liệu cá nhân (PII) bằng thuật toán **AES-256-GCM + Blind Index (HMAC-SHA256)** và tuân thủ nghiêm ngặt **Nghị định 13/2023/NĐ-CP (PDPD)** của Chính phủ Việt Nam.
+Hệ thống tập trung giải quyết trọn vẹn các bài toán nghiệp vụ & kỹ thuật thực tế của chuỗi rạp chiếu phim:
+1. **Đặt vé & Giữ ghế đồng thời cao (Zero Overbooking):** Sơ đồ ghế đồng bộ thời gian thực qua SignalR (`/hubs/seats`), khóa ghế ở bước Checkout với **TTL 5 phút đồng bộ VNPAY (`vnp_ExpireDate`)**, ràng buộc **1 User = 1 đơn Pending**, kiểm tra **3 quy tắc chống ghế lẻ CGV/Lotte** và Worker nền tự giải phóng ghế quá hạn.
+2. **Trải nghiệm đặt vé chuẩn Lotte Cinema:** Chọn số lượng người xem → chọn ghế trực quan (ghế Thường, VIP, Ghế Đôi loveseat liền khối) → chọn Combo Bắp & Nước → thanh toán VNPAY → nhận vé điện tử **QR ký số HMAC-SHA256** qua Gmail.
+3. **Phân hệ quản trị (`/Admin`) tách biệt hoàn toàn với trang khách hàng:** Bán vé tại quầy POS (bỏ qua luật ghế lẻ, in cuống nhiệt 80mm), chỉnh sửa sơ đồ ghế trực quan, check-in QR bằng camera, báo cáo doanh thu tách Vé/Combo/Online/POS, kiểm duyệt đánh giá và nhật ký kiểm toán.
+4. **An toàn thông tin đa lớp (Defense-in-Depth):** Tuân thủ **OWASP Top 10:2021**, **OWASP Top 10 for LLM:2025**, mã hoá PII bằng **AES-256-GCM + Blind Index (HMAC-SHA256)** và **Nghị định 13/2023/NĐ-CP (PDPD)**.
 
 ---
 
 ## 🏛️ Sơ Đồ Kiến Trúc Hệ Thống (System Architecture)
 
 ```
-[ INTERNET CLIENTS ] (Web Browsers, Mobile Devices)
+[ INTERNET CLIENTS ] (Desktop, Tablet, Mobile Web)
          │
-         ▼ (HTTPS / TLS 1.3)
+         ▼ (HTTPS / TLS 1.3 & WSS)
 ┌────────────────────────────────────────────────────────────────────────┐
 │ LỚP BIÊN MẠNG & WAF (REVERSE PROXY - NGINX & LINUX HARDENING)          │
-│ • Fail2ban SSH & UFW Firewall Protection (Ban 1h sau 5 lần vi phạm)    │
-│ • Nginx Layer 7 Rate Limiting (Zone: Login, Register, API, General)    │
+│ • Fail2ban SSH & UFW Firewall Protection                               │
+│ • Nginx Layer 7 Rate Limiting (Login, Register, API, General)          │
 │ • Chặn triệt để tệp nhạy cảm (.git, .env, docker-compose) -> HTTP 404  │
-│ • Ẩn Swagger / OpenAPI trên môi trường Production                      │
 │ • HTTP Security Headers (HSTS Preload, Strict CSP, X-Frame-Options)   │
 └────────────────────────────────────┬───────────────────────────────────┘
                                      │ (Internal Docker Network)
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────┐
 │ TẦNG ỨNG DỤNG (ASP.NET CORE 8.0 RUNTIME)                               │
-│ • Security Middlewares: Global Antiforgery, Cookie Hardening, CSP      │
-│ • Concurrency Control: Seat Locking Manager & In-Memory Distributed Lock│
-│ • Authentication & AuthZ: Cookie Auth + Admin 2-Factor Auth (MFA OTP)  │
-│ • SSRF Protection & Image Magic Bytes binary validation                │
-│ • Real-time Monitoring: Telegram Alert Bot & Serilog Structured Logs   │
+│ • Seat Engine: SignalR SeatHub + 5-min TTL Checkout Lock + Seat Rules  │
+│ • Dynamic Pricing: TheaterTier × RoomFormat × Timeslot × SeatType      │
+│ • Async Workers: PendingBookingCleanupService & TicketEmailQueueService│
+│ • Security: Global Antiforgery, Cookie Auth, Admin MFA OTP, SSRF Guard │
+│ • Offline Tests: CinemaManagement.Tests (28 deterministic tests)       │
 └──────────────────┬──────────────────────────────────┬──────────────────┘
                    │                                  │
-                   ▼ (Encrypted Connection)           ▼ (REST API)
+                   ▼ (EF Core + AES-256-GCM)          ▼ (HTTPS / REST API)
 ┌────────────────────────────────────────┐  ┌────────────────────────────┐
 │ CƠ SỞ DỮ LIỆU (POSTGRESQL 16)          │  │ CÁC DỊCH VỤ TÍCH HỢP NGOÀI │
 │ • ValueConverter: AES-256-GCM PII Enc  │  │ • Cổng VNPAY (HMAC-SHA512) │
-│ • Blind Index: HMAC-SHA256 (EmailHash) │  │ • Google Gemini AI 2.5     │
-│ • Soft Delete & Permanent Anonymization│  │ • Google OAuth 2.0         │
-│ • Bảng AuditLog bất biến ghi vết admin │  │ • SMTP Mail Service (TLS)  │
+│ • Blind Index: HMAC-SHA256 (EmailHash) │  │ • Gemma 4 31B (Gemini API) │
+│ • BookingOrders, Tickets, Combos, Seats│  │ • Google OAuth 2.0 + reCAP │
+│ • MovieReviews & Immutable AuditLogs   │  │ • Gmail SMTP (Inline QR)   │
 └────────────────────────────────────────┘  └────────────────────────────┘
 ```
 
 ---
 
-## 🛡️ Điểm Nhấn An Toàn Thông Tin (Security & Compliance Highlights)
+## 🎟️ Tính Năng Nghiệp Vụ Nổi Bật (Core Features)
 
-Hệ thống được thiết kế theo mô hình **Zero Trust** với 6 lớp bảo vệ độc lập, đã được kiểm thử và rà soát thực tế:
+### 1. Luồng Đặt Vé Khách Hàng (Client Portal)
+- **Chọn số lượng người & Sơ đồ phòng chiếu Lotte Cinema:** Khóa chọn ghế trước khi khai báo số lượng người (`1–8` vé/đơn online), hỗ trợ thu phóng (`Thu vừa` / `100%` / `125%`) tự căn chỉnh mọi kích thước màn hình.
+- **Ghế Đôi liền khối & 3 quy tắc chống ghế lẻ CGV/Lotte:** Cấm lẻ 1 ghế sát biên, cấm lẻ 1 ghế ở giữa, mở ngoại lệ khe 2 ghế kẹp sẵn; chọn Ghế Đôi bắt buộc chọn đủ cặp 2 chỗ.
+- **Đặt Combo Bắp & Nước (F&B) & Thanh toán VNPAY 5 phút:** Lưu đơn `BookingOrder` trạng thái `Pending` với thời hạn 5 phút đồng bộ VNPAY `vnp_ExpireDate`; hỗ trợ khôi phục đơn giữ ghế đang dở (`ResumePendingPayment`) hoặc hủy đơn giữ cũ tự động khi tạo đơn mới.
+- **Ví Vé Điện Tử & Gmail QR:** Vé hoàn tất sinh mã QR thuần (`QrTicketService`) có chữ ký HMAC-SHA256 chống giả mạo và gửi email kèm ảnh QR inline CID qua hàng đợi nền `TicketEmailQueueService`.
+- **Đánh giá phim xác thực (Verified Movie Reviews):** Chỉ tài khoản đã hoàn tất mua vé phim đó mới được gửi/sửa đánh giá.
 
-### 1. Mã hoá Dữ liệu Cá nhân (PII Encryption) & Blind Indexing
-- **Thuật toán mã hóa:** Áp dụng **AES-256-GCM** (chuẩn quân đội) cho dữ liệu định danh người dùng (`Email`, `FullName`) trực tiếp ở tầng Entity Framework Core qua `ValueConverter`. Dữ liệu ghi xuống PostgreSQL luôn ở dạng mã hoá nhị phân Base64 (`PIIENC:...`), triệt tiêu rủi ro lộ lọt thông tin khi cơ sở dữ liệu bị dump.
-- **Blind Index (HMAC-SHA256):** Khắc phục nhược điểm không thể tìm kiếm của dữ liệu mã hoá mà không cần giải mã bộ nhớ bằng trường `EmailHash` có khoá bí mật (Secret Salt). Cho phép tìm kiếm chính xác (`O(1)` qua B-Tree Index) cho luồng Đăng nhập, Google OAuth và Khôi phục mật khẩu.
-
-### 2. Xác thực 2 bước (MFA) cho Quản trị viên
-- Mọi tài khoản đặc quyền (`Admin`, `Staff`) sau khi nhập đúng mật khẩu bắt buộc phải hoàn thành bước xác thực OTP 6 số.
-- Mã OTP sinh ngẫu nhiên bằng bộ sinh số mật mã học, lưu trong bộ nhớ đệm an toàn với thời gian sống 5 phút.
-- Gửi mã tức thời qua **Email cá nhân** và kênh **Telegram Security Channel**.
-- Cơ chế đối soát sử dụng hàm so sánh hằng số thời gian `CryptographicOperations.FixedTimeEquals` để triệt tiêu hoàn toàn tấn công kênh bên (Timing Attack).
-
-### 3. Phòng chống tấn công tầng Web (OWASP Top 10:2021)
-- **Chống CSRF:** Kích hoạt `AutoValidateAntiforgeryTokenAttribute` toàn cục trên toàn bộ ứng dụng ASP.NET Core; tự động nạp CSRF token vào mọi yêu cầu AJAX/Fetch từ frontend.
-- **Chống XSS:** Thư viện `window.CinemaSecurity` khử khuẩn HTML (`escapeHtml`), làm sạch URL (`sanitizeUrl`); viết lại toàn bộ bộ phân tích cú pháp Markdown cho Chatbot, loại bỏ khả năng tiêm mã JavaScript độc hại.
-- **Chống SSRF & Tải tệp độc hại:** Dịch vụ lưu trữ tệp kiểm tra Magic Bytes nhị phân (chỉ chấp nhận JPEG, PNG, GIF, WEBP; loại bỏ SVG XSS); phân giải DNS và chặn toàn bộ kết nối đến dải IP riêng tư (Private/Loopback/Docker subnet), chặn HTTP 302 chuyển hướng ngầm.
-- **Không còn gói phụ thuộc dính lỗ hổng (Zero Vulnerabilities):** Đã override và cập nhật các gói transitively dính lỗ hổng High severity trong .NET (`Microsoft.Extensions.Caching.Memory`, `System.Security.Cryptography.Pkcs`, `System.Security.Cryptography.Xml`). Kết quả kiểm tra đạt: **0 Vulnerabilities**.
-
-### 4. Bảo mật AI Chatbot (OWASP Top 10 for LLM)
-- **Chống Prompt Injection (Direct & Indirect):** Phân tách tuyệt đối giữa System Instructions và dữ liệu rạp phim bằng các thẻ XML đóng gói `<context_data>` và `<user_context>`.
-- **System Prompt Boundary:** Chỉ thị mô hình tuân thủ quy tắc bất biến, từ chối mọi yêu cầu Jailbreak, DAN, Roleplay, không bao giờ tiết lộ prompt hệ thống hay API keys.
-- **Làm sạch ngữ cảnh & Phản hồi:** Cắt ngắn mô tả phim, loại bỏ ký tự điều khiển; tự động lọc các thẻ HTML độc hại trong câu trả lời từ mô hình AI.
-
-### 5. Tuân thủ Pháp lý & Nghị định 13/2023/NĐ-CP (PDPD)
-- **Quyền được xoá dữ liệu (Right to Erasure):** Triển khai cơ chế Xoá mềm (Soft Delete) kết hợp ẩn danh hoá vĩnh viễn (Anonymization) thông tin cá nhân thành `Deleted_User_XXX`, đồng thời bảo toàn vé và số liệu tài chính phục vụ kiểm toán kế toán.
-- **Quy trình Ứng phó Sự cố (IRP):** Xây dựng quy trình chuẩn hóa theo **NIST SP 800-61 Rev. 2** và cam kết thông báo cơ quan quản lý (Cục A05 - Bộ Công an) trong vòng 72 giờ khi phát sinh sự cố lộ lọt PII.
-- **Tài liệu tham chiếu:** Chi tiết xem tại [docs/SECURITY.md](docs/SECURITY.md) và [docs/INCIDENT_RESPONSE.md](docs/INCIDENT_RESPONSE.md).
+### 2. Hệ Thống Quản Trị Chuyên Biệt (`/Admin`)
+- **Quầy vé POS (`/Admin/Pos`):** Cho phép Staff/Admin bán vé trực tiếp tại quầy (bỏ qua luật ghế lẻ và giới hạn 8 ghế online), chọn kèm Combo Bắp & Nước, xuất vé ngay và in cuống vé nhiệt **80mm** (`@media print`).
+- **Quản lý Cụm rạp, Phòng chiếu & Sơ đồ ghế (`/Admin/Theaters/SeatMap`):** Thiết lập ghế Thường / VIP / Ghế Đôi / Bảo trì / Lối đi; bảo vệ toàn vẹn dữ liệu đối với ghế đã có vé lịch sử hoặc suất chiếu sắp tới.
+- **Check-in QR bằng Camera (`/Admin/CheckIn`):** Quét mã QR qua camera (hoặc nhập mã đơn), xác thực chữ ký HMAC-SHA256 và đối soát lượt vào rạp.
+- **Quản lý Suất chiếu & Giá vé động (`/Admin/Showtimes`, `PricingService`):** Tính giá vé tự động theo hạng cụm rạp (`Flagship` / `Standard` / `Regional`), định dạng phòng (`IMAX`, `DolbyAtmos`, `3D`, `Standard2D`), khung giờ và hạng ghế; hỗ trợ tạo lịch chiếu hàng loạt.
+- **Báo cáo Doanh thu & Kiểm toán (`/Admin/Revenue`, `/Admin/AuditLogs`):** Thống kê doanh thu tách bạch Tiền vé / Bắp nước / Online / POS, xuất CSV an toàn (trung hoà Formula Injection), kiểm duyệt đánh giá phim và lưu `AuditLog` bất biến.
 
 ---
 
-## ⚡ Các Thách Thức Kỹ Thuật Đã Giải Quyết (Key Engineering Challenges)
+## 🛡️ Điểm Nhấn An Toàn Thông Tin (Security & Compliance Highlights)
 
-### 1. Bài toán Race Condition trong Đặt vé & Giữ ghế đồng thời
-- **Thách thức:** Trong các khung giờ cao điểm hoặc phim bom tấn, hàng trăm khách hàng có thể cùng chọn một vị trí ghế VIP tại cùng một tích tắc.
-- **Giải pháp:**
-  - Áp dụng cơ chế **Khóa bi quan/lạc quan (Pessimistic/Optimistic Concurrency)** ở tầng cơ sở dữ liệu kết hợp xác thực trạng thái ghế tức thời tại thời điểm submit.
-  - Chuyển trạng thái ghế sang `Holding` với dấu thời gian hết hạn (15 phút).
-  - Xây dựng **Background Hosted Service** (`PendingBookingCleanupService`) chạy ngầm theo chu kỳ, tự động quét và thu hồi các giao dịch quá hạn thanh toán, hoàn trả ghế trống về rạp mà không làm khóa bảng hay nghẽn luồng.
-
-### 2. Tối ưu Hiệu năng trên Phần cứng Giới hạn (Resource Optimization)
-- **Thách thức:** Vận hành toàn bộ hệ sinh thái (Nginx, Web App .NET 8, PostgreSQL 16, Certbot, Fail2ban) ổn định trên máy chủ ảo VPS chỉ có **2 vCPU và 2 GB RAM**.
-- **Giải pháp:**
-  - Tối ưu hóa Garbage Collector của .NET: Chuyển cấu hình từ Server GC sang **Workstation GC** (`<ServerGarbageCollection>false</ServerGarbageCollection>`), giảm mức tiêu thụ RAM tĩnh từ ~600MB xuống dưới ~180MB.
-  - Phân vùng bộ nhớ đệm (Caching Strategy) 2 lớp: Cache ảnh tĩnh và metadata phim bằng `IMemoryCache` có thời gian trượt (Sliding Expiration).
-  - Tối ưu truy vấn EF Core: Áp dụng `.AsNoTracking()` cho 100% các thao tác đọc dữ liệu và viết lại toàn bộ bộ lọc truy vấn suất chiếu admin theo phân trang và chỉ mục thời gian.
+- **Mã hoá PII (AES-256-GCM) & Blind Index (HMAC-SHA256):** Mã hoá trường nhạy cảm ở tầng EF Core (`EncryptedStringConverter`) kết hợp `EmailHash` để tra cứu `O(1)` mà không lộ dữ liệu thô khi bị dump DB.
+- **MFA 2 lớp cho Admin/Staff:** OTP 6 số sinh bằng bộ sinh số mật mã học (TTL 5 phút), gửi song song qua Email & Telegram Bot, đối chiếu bằng `CryptographicOperations.FixedTimeEquals`.
+- **Phòng chống OWASP Top 10:2021:** Global `AutoValidateAntiforgeryTokenAttribute`, CSP nghiêm ngặt, `window.CinemaSecurity` chống XSS, kiểm tra Magic Bytes & chặn SSRF khi tải ảnh phim.
+- **Bảo mật AI Chatbot Gemma 4 31B (`gemma-4-31b-it`):** Tách biệt `<context_data>` và `<user_context>` chống Prompt Injection, lọc `thought` part nội bộ của model suy luận và làm sạch HTML trả về.
+- **Tuân thủ Nghị định 13/2023/NĐ-CP:** Soft Delete kết hợp ẩn danh hoá (`Deleted_User_XXX`), bảo toàn chứng từ kế toán. Chi tiết tại [docs/SECURITY.md](docs/SECURITY.md) và [docs/INCIDENT_RESPONSE.md](docs/INCIDENT_RESPONSE.md).
 
 ---
 
@@ -121,16 +100,14 @@ Hệ thống được thiết kế theo mô hình **Zero Trust** với 6 lớp b
 
 | Phân tầng | Công nghệ / Thư viện lựa chọn | Mục đích sử dụng |
 | :--- | :--- | :--- |
-| **Backend Core** | C# 12, .NET 8.0 SDK (ASP.NET Core MVC & Web API) | Ngôn ngữ hiện đại, hiệu năng cao, kiểu dữ liệu an toàn |
-| **Cơ sở dữ liệu** | PostgreSQL 16 (Alpine Container) | RDBMS mã nguồn mở mạnh mẽ, hỗ trợ Indexing nâng cao |
-| **Truy cập Dữ liệu** | Entity Framework Core 8.0, Npgsql | ORM chuẩn hóa, hỗ trợ ValueConverter mã hoá trong suốt |
-| **Bảo mật & Mã hoá** | AES-256-GCM, HMAC-SHA256, BCrypt.Net-Next | Mã hoá PII, Blind Index, Hashing mật khẩu chuẩn an toàn |
-| **Reverse Proxy & WAF** | Nginx (Alpine), Fail2ban, Let's Encrypt Certbot | TLS 1.3 Termination, Rate Limiting, Chống dò quét |
-| **Thanh toán Điện tử** | VNPAY Payment Gateway | Xử lý thanh toán trực tuyến qua mã QR, ATM và Thẻ quốc tế |
-| **Trí tuệ Nhân tạo (AI)**| Google Gemini API (`gemini-2.5-flash`) | Trợ lý ảo AI tư vấn phim, lịch chiếu và hỗ trợ đặt vé |
-| **Giám sát & Ghi log** | Serilog, Telegram Bot Alert, HealthChecks | Giám sát trạng thái 24/7 và gửi cảnh báo an ninh tức thì |
-| **Frontend UI/UX** | Razor Views, Bootstrap 5, Vanilla JS (ES6), CSS Glassmorphism | Giao diện tối ưu di động, hiển thị sơ đồ ghế động |
-| **CI/CD & DevOps** | Docker, Docker Compose, GitHub Actions, GHCR | Đóng gói container và tự động hoá quy trình triển khai |
+| **Backend Core** | C# 12, .NET 8.0 SDK (ASP.NET Core MVC & Web API) | Kiến trúc Modular Monolith, Rate Limiting, Background Workers |
+| **Realtime Sync** | ASP.NET Core SignalR (`/hubs/seats`) | Cập nhật trạng thái ghế giữ/đặt/trống tức thời đa thiết bị |
+| **Cơ sở dữ liệu** | PostgreSQL 16 (Alpine Container), EF Core 8, Npgsql | Lưu trữ giao dịch ACID, ValueConverter mã hoá PII |
+| **Bảo mật & Mã hoá** | AES-256-GCM, HMAC-SHA256, HMAC-SHA512, BCrypt | Bảo vệ PII, ký vé QR, xác thực chữ ký VNPAY & mật khẩu |
+| **Thanh toán Điện tử** | VNPAY Payment Gateway | Thanh toán trực tuyến QR / ATM / Thẻ quốc tế, đồng bộ TTL 5 phút |
+| **Trí tuệ Nhân tạo (AI)**| Google Gemini API (`gemma-4-31b-it`) | Trợ lý ảo Gemma 4 31B tư vấn phim, lịch chiếu và vé của khách |
+| **Frontend UI/UX** | Razor Views, Bootstrap 5, Vanilla JS, Lotte Seat UX | Responsive trên mọi thiết bị, sơ đồ ghế co giãn & quét QR camera |
+| **CI/CD & Testing** | Docker Compose, Nginx, GitHub Actions, Custom Offline Suite | Kiểm thử 28 test case nghiệp vụ & triển khai container hoá |
 
 ---
 
@@ -138,33 +115,27 @@ Hệ thống được thiết kế theo mô hình **Zero Trust** với 6 lớp b
 
 ```text
 Cinema_Management/
-├── .github/workflows/          # Quy trình CI/CD tự động (Gitleaks, Nuget Audit, Build, Deploy)
-├── Areas/Admin/                # Phân hệ Quản trị viên & Nhân viên (CMS)
-│   ├── Controllers/            # Quản lý Phim, Suất chiếu, Doanh thu, Người dùng, Xác thực MFA
-│   └── Views/                  # Giao diện quản trị phong cách Dark Mode chuyên nghiệp
+├── .github/workflows/          # Quy trình CI/CD tự động (Gitleaks, NuGet Audit, Build, Deploy)
+├── Areas/Admin/                # Phân hệ Quản trị viên & Nhân viên (/Admin)
+│   ├── Controllers/            # Movies (kèm kiểm duyệt đánh giá), Showtimes, Theaters, Pos, CheckIn, Combos, Revenue, Users, AuditLogs
+│   └── Views/                  # Giao diện Dark Mode responsive: POS 80mm, SeatMap editor, Camera Check-in
 ├── Controllers/                # Phân hệ Khách hàng & Public API
-│   ├── AccountController.cs    # Đăng nhập, Đăng ký, Google OAuth, Profile, Blind Index Search
-│   ├── BookingController.cs    # Đặt vé, Giữ ghế thời gian thực, Phòng chống xung đột
-│   ├── ChatBotController.cs    # Trợ lý ảo Gemini AI với Prompt Guard & Ngữ cảnh rạp phim
-│   ├── HomeController.cs       # Trang chủ, Cụm rạp, Tin tức, Chính sách Quyền riêng tư
-│   └── PaymentController.cs    # Xử lý Callback VNPAY & Xác thực chữ ký số HMAC-SHA512
-├── Data/                       # Entity Framework Context & Value Converters mã hoá
-│   ├── CinemaDbContext.cs      # Khai báo DbSet, Query Filters, Indexing & Relationship
-│   ├── EncryptedStringConverter.cs # Converter tự động mã hoá/giải mã AES-256-GCM
-│   └── DbInitializer.cs        # Tự động khởi tạo schema, DDL và dữ liệu ban đầu
-├── docs/                       # Tài liệu an toàn thông tin chuyên sâu
-│   ├── SECURITY.md             # Báo cáo kiến trúc bảo mật toàn diện & Bảng đối chiếu OWASP
-│   └── INCIDENT_RESPONSE.md    # Kế hoạch ứng phó sự cố ATTT theo NIST & Nghị định 13
-├── Models/                     # Data Entities, ViewModels, DTOs & AuditLog Entity
-├── Services/                   # Tầng nghiệp vụ (Business Logic) & Dịch vụ chạy ngầm
-│   ├── PiiEncryptionService.cs # Xử lý mật mã học AES-256-GCM và Blind Index HMAC-SHA256
-│   ├── PendingBookingCleanupService.cs # Worker giải phóng ghế hết hạn thanh toán
-│   ├── TelegramSecurityAlertService.cs # Gửi thông báo an ninh thời gian thực
-│   └── VnPayLibrary.cs         # Thư viện kiểm tra chữ ký số chống Timing Attack
+│   ├── AccountController.cs    # Đăng nhập, Đăng ký OTP, Google OAuth, Quên MK, Profile
+│   ├── BookingController.cs    # Chọn ghế, Ví vé điện tử QR, Gửi lại Gmail, Hủy vé
+│   ├── ChatBotController.cs    # Trợ lý ảo Gemma 4 31B (Gemini API + thought filter + fallback)
+│   ├── MoviesController.cs     # Danh sách phim, Chi tiết, Đánh giá xác thực đã mua vé
+│   └── PaymentController.cs    # Tạo URL VNPAY, Resume Pending, Return & IPN Callback
+├── Data/                       # CinemaDbContext, EncryptedStringConverter, DbInitializer
+├── DB/                         # Schema & seed chuẩn PostgreSQL (CinemaManagement_PostgreSQL.sql)
+├── Helpers/                    # MovieDisplayHelper, QrTicketHelper, SecurityHelpers, VietnamTime
+├── Hubs/                       # SeatHub (SignalR realtime room seat synchronization)
+├── Models/                     # Entities (BookingOrder, ComboItem, MovieReview, AuditLog...) & DTOs
+├── Services/                   # TicketService, PricingService, SeatSelectionRuleValidator, VnPayService, EmailService, TicketEmailQueueService, PendingBookingCleanupService
+├── Tests/CinemaManagement.Tests/ # 28 unit test offline (luật ghế, giá vé IMAX, QR HMAC, VNPAY 5p, Email CID, CSV)
+├── docs/                       # SECURITY.md & INCIDENT_RESPONSE.md
 ├── nginx/                      # Cấu hình Nginx Reverse Proxy, SSL & Rate Limit
-├── docker-compose.yml          # Khởi chạy cụm dịch vụ phân tán (Web, DB, Nginx, Certbot)
-├── .env.example                # Template cấu hình biến môi trường bảo mật
-└── Dockerfile                  # Đóng gói Multi-stage build container .NET 8 siêu nhẹ
+├── docker-compose.yml          # Cụm container Web, PostgreSQL, Nginx, Certbot
+└── .env.example                # Mẫu cấu hình biến môi trường
 ```
 
 ---
@@ -182,16 +153,16 @@ git clone https://github.com/ducmanh103/Cinema_Management.git
 cd Cinema_Management
 
 # 2. Cấu hình chuỗi kết nối và Secret
-# Cập nhật thông tin trong appsettings.Development.json hoặc sử dụng dotnet user-secrets:
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=CinemaManagement;Username=postgres;Password=YourPassword"
 dotnet user-secrets set "Security:PiiMasterKey" "YOUR_32_BYTE_BASE64_KEY"
 dotnet user-secrets set "Security:BlindIndexKey" "YOUR_32_BYTE_BASE64_KEY"
+dotnet user-secrets set "Security:QrSecret" "YOUR_RANDOM_QR_HMAC_SECRET"
+dotnet user-secrets set "Gemini:ApiKey" "YOUR_GEMINI_API_KEY"
+dotnet user-secrets set "Gemini:Model" "gemma-4-31b-it"
 
-# 3. Phục hồi dependencies và kiểm tra an toàn gói
+# 3. Phục hồi dependencies, chạy unit test offline & khởi chạy ứng dụng
 dotnet restore
-dotnet list package --vulnerable --include-transitive
-
-# 4. Khởi chạy ứng dụng
+dotnet run --project Tests/CinemaManagement.Tests/CinemaManagement.Tests.csproj
 dotnet run --project CINEMA_MANAGEMENT.csproj
 ```
 Ứng dụng sẽ tự động áp dụng DDL khởi tạo schema PostgreSQL và chạy tại `https://localhost:7001` (hoặc `http://localhost:5000`).
@@ -212,7 +183,7 @@ Dự án đã tích hợp sẵn môi trường kiểm thử giả lập của c�
 ## 👨‍💻 Thông Tin Tác Giả & Liên Hệ (Author)
 
 - **Họ và tên:** Nguyễn Đức Mạnh
-- **Vị trí định hướng:** Backend Developer / Fullstack Developer 
+- **Vị trí định hướng:** Backend Developer / Fullstack Developer
 - **Hotline / Zalo:** 0344 596 643
 - **Email:** ducmanh2005vt@gmail.com
 - **LinkedIn / Portfolio:** [Nguyen Duc Manh](https://www.facebook.com/people/Nguy%E1%BB%85n-M%E1%BA%A1nh/pfbid0vjQvuoG87KCXZBA8h7E3yDrpT33HQcdHZh4U66qAz2Q5GNsBxDYGAmAy3ugrMLWEl/)
