@@ -169,6 +169,8 @@ try
     {
         client.Timeout = TimeSpan.FromSeconds(10);
     });
+    builder.Services.AddHttpClient("Cloudinary", client => client.Timeout = TimeSpan.FromSeconds(60))
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
     // ================================
     // 4. Rate Limiting Policy (IP-first cho Anonymous, chống lách qua cookieless bot)
@@ -471,6 +473,14 @@ try
     // ================================
     var app = builder.Build();
     // ================================
+
+    if (args is ["--migrate-movie-images"])
+    {
+        Environment.ExitCode = 1;
+        await MovieImageMigration.RunAsync(app);
+        Environment.ExitCode = 0;
+        return;
+    }
 
     var qrService = app.Services.GetRequiredService<IQrTicketService>();
     if (piiInstance.IsUsingDefaultKey || qrService.IsUsingDefaultSecret)

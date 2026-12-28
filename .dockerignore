@@ -20,6 +20,11 @@ Dockerfile
 # Environment files
 .env
 .env.*
+**/*.agekey
+**/*.tar.age
+**/gdrive.conf
+**/google-desktop.json
+**/cloudinary.env
 
 # IDE & OS
 .DS_Store

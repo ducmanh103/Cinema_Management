@@ -138,6 +138,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 {
                     movie.PosterUrl = savedPoster;
                 }
+                else ModelState.AddModelError(nameof(movie.PosterUrl), "Không thể lưu bản sao poster từ liên kết.");
             }
 
             // Xử lý tải ảnh Banner
@@ -163,6 +164,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 {
                     movie.BannerUrl = savedBanner;
                 }
+                else ModelState.AddModelError(nameof(movie.BannerUrl), "Không thể lưu bản sao banner từ liên kết.");
             }
 
             if (string.IsNullOrWhiteSpace(movie.Status))
@@ -238,6 +240,8 @@ namespace CinemaManagement.Areas.Admin.Controllers
 
             if (existingMovie == null) return NotFound();
 
+            var oldPoster = existingMovie.PosterUrl;
+            var oldBanner = existingMovie.BannerUrl;
             // 1. Cập nhật ảnh Poster
             if (posterFile != null && posterFile.Length > 0)
             {
@@ -246,10 +250,6 @@ namespace CinemaManagement.Areas.Admin.Controllers
                     var newPoster = await _fileStorage.SaveFileAsync(posterFile, "movies");
                     if (!string.IsNullOrEmpty(newPoster))
                     {
-                        if (!string.IsNullOrEmpty(existingMovie.PosterUrl) && existingMovie.PosterUrl != newPoster)
-                        {
-                            _fileStorage.DeleteFile(existingMovie.PosterUrl);
-                        }
                         existingMovie.PosterUrl = newPoster;
                     }
                 }
@@ -264,7 +264,9 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 if (downloadRemotePoster && (trimmedPoster.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmedPoster.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
                 {
                     var savedPoster = await _fileStorage.DownloadAndSaveRemoteImageAsync(trimmedPoster, "movies");
-                    existingMovie.PosterUrl = !string.IsNullOrEmpty(savedPoster) ? savedPoster : trimmedPoster;
+                    if (string.IsNullOrEmpty(savedPoster))
+                        ModelState.AddModelError(nameof(movie.PosterUrl), "Không thể lưu bản sao poster từ liên kết.");
+                    else existingMovie.PosterUrl = savedPoster;
                 }
                 else
                 {
@@ -285,10 +287,6 @@ namespace CinemaManagement.Areas.Admin.Controllers
                     var newBanner = await _fileStorage.SaveFileAsync(bannerFile, "movies");
                     if (!string.IsNullOrEmpty(newBanner))
                     {
-                        if (!string.IsNullOrEmpty(existingMovie.BannerUrl) && existingMovie.BannerUrl != newBanner)
-                        {
-                            _fileStorage.DeleteFile(existingMovie.BannerUrl);
-                        }
                         existingMovie.BannerUrl = newBanner;
                     }
                 }
@@ -303,7 +301,9 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 if (downloadRemoteBanner && (trimmedBanner.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmedBanner.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
                 {
                     var savedBanner = await _fileStorage.DownloadAndSaveRemoteImageAsync(trimmedBanner, "movies");
-                    existingMovie.BannerUrl = !string.IsNullOrEmpty(savedBanner) ? savedBanner : trimmedBanner;
+                    if (string.IsNullOrEmpty(savedBanner))
+                        ModelState.AddModelError(nameof(movie.BannerUrl), "Không thể lưu bản sao banner từ liên kết.");
+                    else existingMovie.BannerUrl = savedBanner;
                 }
                 else
                 {
@@ -341,6 +341,8 @@ namespace CinemaManagement.Areas.Admin.Controllers
                 }
 
                 await _context.SaveChangesAsync();
+                if (posterFile?.Length > 0 && oldPoster != existingMovie.PosterUrl) _fileStorage.DeleteFile(oldPoster);
+                if (bannerFile?.Length > 0 && oldBanner != existingMovie.BannerUrl) _fileStorage.DeleteFile(oldBanner);
                 InvalidateMovieCaches();
 
                 TempData["Success"] = $"Đã cập nhật phim '{existingMovie.Title}' thành công.";
@@ -369,11 +371,10 @@ namespace CinemaManagement.Areas.Admin.Controllers
             var movie = await _context.Movies.FindAsync(id);
             if (movie != null)
             {
-                _fileStorage.DeleteFile(movie.PosterUrl);
-                _fileStorage.DeleteFile(movie.BannerUrl);
-
                 _context.Movies.Remove(movie);
                 await _context.SaveChangesAsync();
+                _fileStorage.DeleteFile(movie.PosterUrl);
+                _fileStorage.DeleteFile(movie.BannerUrl);
                 InvalidateMovieCaches();
 
                 TempData["Success"] = $"Đã xoá phim '{movie.Title}' thành công.";

@@ -113,7 +113,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "docker-compose.yml,nginx/*,DB/CinemaManagement_PostgreSQL.sql"
+          source: "docker-compose.yml,nginx/*,DB/CinemaManagement_PostgreSQL.sql,scripts/backup-cinemahub.sh,scripts/test-restore-cinemahub.sh"
           target: "/opt/cinemahub"
 
       - name: Deploy via SSH
@@ -126,6 +126,13 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             cd /opt/cinemahub
+            if [ -s /etc/cinemahub/backup-recipient ] && docker container inspect cinemahub_postgres >/dev/null 2>&1; then
+              if [ -s /etc/cinemahub/gdrive.conf ]; then
+                bash scripts/backup-cinemahub.sh || exit 1
+              else
+                bash scripts/backup-cinemahub.sh --local-only || exit 1
+              fi
+            fi
             if [ -n "${{ secrets.VPS_ENV_UPDATE_B64 }}" ]; then
               touch .env.prod
               tmp_env=$(mktemp)

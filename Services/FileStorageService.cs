@@ -2,6 +2,10 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -14,7 +18,7 @@ namespace CinemaManagement.Services
         // Loại bỏ hoàn toàn .svg (nguy cơ Stored XSS) và .jfif
         private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
-            ".jpg", ".jpeg", ".png", ".webp", ".gif"
+            ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"
         };
 
         private static readonly HashSet<string> BlockedHostnames = new(StringComparer.OrdinalIgnoreCase)
@@ -28,15 +32,18 @@ namespace CinemaManagement.Services
         private readonly IWebHostEnvironment _env;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<FileStorageService> _logger;
+        private readonly string? _cloudinaryUrl;
 
         public FileStorageService(
             IWebHostEnvironment env,
             IHttpClientFactory httpClientFactory,
-            ILogger<FileStorageService> logger)
+            ILogger<FileStorageService> logger,
+            IConfiguration config)
         {
             _env = env;
             _httpClientFactory = httpClientFactory;
             _logger = logger;
+            _cloudinaryUrl = config["CLOUDINARY_URL"]?.Trim();
         }
 
         public async Task<string?> SaveFileAsync(IFormFile? file, string subFolder = "movies")
@@ -54,35 +61,61 @@ namespace CinemaManagement.Services
                 throw new InvalidOperationException($"Định dạng tệp không được hỗ trợ ({extension}). Chỉ chấp nhận: {string.Join(", ", AllowedExtensions)}.");
             }
 
-            // Kiểm tra Magic Bytes thực tế của tệp để chống giả mạo định dạng (Polyglot / Extension spoofing)
-            await using (var readStream = file.OpenReadStream())
-            {
-                if (!ValidateImageSignature(readStream, extension))
-                {
-                    _logger.LogWarning("Tệp tải lên không khớp Magic Bytes chữ ký ảnh: {FileName}", file.FileName);
-                    throw new InvalidOperationException("Nội dung tệp không hợp lệ hoặc bị giả mạo định dạng ảnh.");
-                }
-            }
+            await using var input = file.OpenReadStream();
+            return await StoreImageAsync(input, extension, subFolder);
+        }
+
+        private async Task<string> StoreImageAsync(Stream input, string extension, string subFolder)
+        {
+            if (!Regex.IsMatch(subFolder, @"\A[a-zA-Z0-9_-]+\z") || input.Length > MaxFileSizeBytes ||
+                DetectImageExtension(input) != (extension == ".jpeg" ? ".jpg" : extension))
+                throw new InvalidOperationException("Nội dung ảnh hoặc thư mục lưu trữ không hợp lệ.");
+
+            if (subFolder == "movies" && !string.IsNullOrEmpty(_cloudinaryUrl))
+                return await UploadMovieImageAsync(input, extension);
 
             var webRoot = _env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot");
-            var targetDir = Path.Combine(webRoot, "uploads", subFolder);
+            var directory = Directory.CreateDirectory(Path.Combine(webRoot, "uploads", subFolder));
+            var name = $"{Guid.NewGuid():N}{extension}";
+            await using var output = new FileStream(Path.Combine(directory.FullName, name), FileMode.CreateNew, FileAccess.Write);
+            await input.CopyToAsync(output);
+            return $"/uploads/{subFolder}/{name}";
+        }
 
-            if (!Directory.Exists(targetDir))
+        private async Task<string> UploadMovieImageAsync(Stream input, string extension)
+        {
+            if (!Uri.TryCreate(_cloudinaryUrl, UriKind.Absolute, out var config) || config.Scheme != "cloudinary" ||
+                !Regex.IsMatch(config.Host, @"\A[a-z0-9_-]+\z") ||
+                config.UserInfo.Split(':', 2) is not [ { Length: > 0 } apiKey, { Length: > 0 } secret ])
+                throw new InvalidOperationException("Cấu hình Cloudinary không hợp lệ.");
+
+            // Cùng nội dung dùng lại một ảnh, kể cả khi chạy lại lệnh chuyển dữ liệu.
+            var hash = Convert.ToHexString(await SHA256.HashDataAsync(input)).ToLowerInvariant();
+            input.Position = 0;
+            var publicId = $"cinemahub/movies/{hash}";
+            var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var signed = $"overwrite=false&public_id={publicId}&timestamp={timestamp}{Uri.UnescapeDataString(secret)}";
+            var signature = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signed))).ToLowerInvariant();
+            using var form = new MultipartFormDataContent
             {
-                Directory.CreateDirectory(targetDir);
-            }
+                { new StringContent(apiKey), "api_key" },
+                { new StringContent(timestamp), "timestamp" },
+                { new StringContent(publicId), "public_id" },
+                { new StringContent("false"), "overwrite" },
+                { new StringContent(signature), "signature" },
+                { new StreamContent(input), "file", $"movie{extension}" }
+            };
+            using var client = _httpClientFactory.CreateClient("Cloudinary");
+            using var response = await client.PostAsync($"https://api.cloudinary.com/v1_1/{config.Host}/image/upload", form);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Không thể tải ảnh lên Cloudinary (HTTP {(int)response.StatusCode}).");
 
-            // Tên file ngẫu nhiên an toàn, tránh đụng hàng và path traversal
-            var safeFileName = $"{Guid.NewGuid():N}_{DateTime.UtcNow.Ticks}{extension}";
-            var physicalPath = Path.Combine(targetDir, safeFileName);
-
-            await using (var stream = new FileStream(physicalPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                await file.CopyToAsync(stream);
-            }
-
-            _logger.LogInformation("Đã lưu file tải lên thành công: {Path}", physicalPath);
-            return $"/uploads/{subFolder}/{safeFileName}";
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+            var url = json.RootElement.GetProperty("secure_url").GetString();
+            if (url == null || !Regex.IsMatch(url,
+                $@"\Ahttps://res\.cloudinary\.com/{config.Host}/image/upload/v[0-9]+/{publicId}\.(jpg|jpeg|png|webp|gif|avif)\z"))
+                throw new InvalidOperationException("Cloudinary trả về URL ảnh không hợp lệ.");
+            return url;
         }
 
         public async Task<string?> DownloadAndSaveRemoteImageAsync(string imageUrl, string subFolder = "movies")
@@ -134,7 +167,6 @@ namespace CinemaManagement.Services
                 return null;
             }
 
-            string? tempPhysicalPath = null;
             try
             {
                 // Sử dụng HttpClientHandler riêng với AllowAutoRedirect = false để chặn SSRF qua Redirect 302 về nội bộ
@@ -165,52 +197,24 @@ namespace CinemaManagement.Services
                     return null;
                 }
 
-                var webRoot = _env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot");
-                var targetDir = Path.Combine(webRoot, "uploads", subFolder);
-
-                if (!Directory.Exists(targetDir))
+                // Kiểm tra ảnh ngoài thư mục công khai, kể cả khi máy chủ không trả Content-Length.
+                await using var fileStream = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()),
+                    FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
+                await using var remoteStream = await response.Content.ReadAsStreamAsync();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await remoteStream.ReadAsync(buffer)) > 0)
                 {
-                    Directory.CreateDirectory(targetDir);
+                    if (fileStream.Position + read > MaxFileSizeBytes)
+                        throw new InvalidOperationException("Ảnh từ xa vượt quá 15 MB.");
+                    await fileStream.WriteAsync(buffer.AsMemory(0, read));
                 }
-
-                var safeFileName = $"remote_{Guid.NewGuid():N}_{DateTime.UtcNow.Ticks}{extension}";
-                tempPhysicalPath = Path.Combine(targetDir, safeFileName);
-
-                // Giới hạn luồng đọc trực tiếp để chống DoS nếu server từ xa gửi stream dữ liệu vô tận (không có Content-Length)
-                await using (var fileStream = new FileStream(tempPhysicalPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-                await using (var remoteStream = await response.Content.ReadAsStreamAsync())
-                {
-                    var buffer = new byte[81920];
-                    long totalBytesRead = 0;
-                    int read;
-
-                    while ((read = await remoteStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
-                    {
-                        totalBytesRead += read;
-                        if (totalBytesRead > MaxFileSizeBytes)
-                        {
-                            throw new InvalidOperationException($"Tệp từ xa vượt quá dung lượng tối đa ({MaxFileSizeBytes / (1024 * 1024)}MB).");
-                        }
-                        await fileStream.WriteAsync(buffer.AsMemory(0, read));
-                    }
-
-                    // Kiểm tra Magic Bytes của tệp sau khi tải xong
-                    if (!ValidateImageSignature(fileStream, extension))
-                    {
-                        throw new InvalidOperationException("Tệp tải về không khớp chữ ký Magic Bytes của ảnh.");
-                    }
-                }
-
-                _logger.LogInformation("Đã tải ảnh từ xa và lưu thành công: {Url} -> {Path}", imageUrl, tempPhysicalPath);
-                return $"/uploads/{subFolder}/{safeFileName}";
+                fileStream.Position = 0;
+                return await StoreImageAsync(fileStream, extension, subFolder);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Lỗi khi tải ảnh từ xa từ URL: {Url}", imageUrl);
-                if (tempPhysicalPath != null && File.Exists(tempPhysicalPath))
-                {
-                    try { File.Delete(tempPhysicalPath); } catch { }
-                }
                 return null;
             }
         }
@@ -279,44 +283,21 @@ namespace CinemaManagement.Services
             return false;
         }
 
-        private static bool ValidateImageSignature(Stream stream, string extension)
+        internal static string? DetectImageExtension(Stream stream)
         {
-            if (stream == null || !stream.CanRead || stream.Length < 12)
-                return false;
-
+            if (!stream.CanRead || !stream.CanSeek || stream.Length < 12) return null;
             var currentPosition = stream.Position;
             try
             {
                 stream.Position = 0;
-                var header = new byte[16];
-                int bytesRead = stream.Read(header, 0, header.Length);
-                if (bytesRead < 12) return false;
-
-                switch (extension.ToLowerInvariant())
-                {
-                    case ".jpg":
-                    case ".jpeg":
-                        // JPEG SOI marker: FF D8 FF
-                        return header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
-
-                    case ".png":
-                        // PNG signature: 89 50 4E 47 0D 0A 1A 0A
-                        return header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
-                            && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A;
-
-                    case ".gif":
-                        // GIF87a or GIF89a: 47 49 46 38 (37|39) 61
-                        return header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x38
-                            && (header[4] == 0x37 || header[4] == 0x39) && header[5] == 0x61;
-
-                    case ".webp":
-                        // RIFF .... WEBP: 52 49 46 46 [4 bytes size] 57 45 42 50
-                        return header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
-                            && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50;
-
-                    default:
-                        return false;
-                }
+                Span<byte> header = stackalloc byte[12];
+                stream.ReadExactly(header);
+                if (header.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF })) return ".jpg";
+                if (header.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) return ".png";
+                if (header.StartsWith("GIF87a"u8) || header.StartsWith("GIF89a"u8)) return ".gif";
+                if (header.StartsWith("RIFF"u8) && header[8..].SequenceEqual("WEBP"u8)) return ".webp";
+                if (header[4..].SequenceEqual("ftypavif"u8)) return ".avif";
+                return null;
             }
             finally
             {
@@ -332,6 +313,7 @@ namespace CinemaManagement.Services
                 if (contentType.Contains("png")) return ".png";
                 if (contentType.Contains("webp")) return ".webp";
                 if (contentType.Contains("gif")) return ".gif";
+                if (contentType == "image/avif") return ".avif";
             }
 
             var ext = Path.GetExtension(absolutePath)?.ToLowerInvariant();

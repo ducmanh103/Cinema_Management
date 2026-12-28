@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Web;
 using CinemaManagement.Areas.Admin.Controllers;
@@ -9,6 +10,7 @@ using CinemaManagement.Models;
 using CinemaManagement.Models.ViewModels;
 using CinemaManagement.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -29,6 +31,7 @@ internal static class Program
         RunQrAndVnPaySyncTests();
         RunEmailMimeTests();
         RunPhase2FeatureTests();
+        Test("Storage_01_LocalAndCloudinary", () => CheckMovieStorage().GetAwaiter().GetResult());
 
         Console.WriteLine();
         Console.WriteLine($"Summary: {_passed} passed, {_failed} failed.");
@@ -53,6 +56,68 @@ internal static class Program
     private static void AssertTrue(bool condition, string message)
     {
         if (!condition) throw new Exception(message);
+    }
+
+    private static async Task CheckMovieStorage()
+    {
+        var temp = Directory.CreateTempSubdirectory("cinemahub-test-");
+        try
+        {
+            var env = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = temp.FullName }).Environment;
+            var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+            using var http = new CloudinaryStub();
+            var image = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            IFormFile FileFor(byte[] bytes) => new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "poster.png");
+            FileStorageService Storage() => new(env, http, NullLogger<FileStorageService>.Instance, config);
+            var path = await Storage().SaveFileAsync(FileFor(image));
+            AssertTrue(path?.StartsWith("/uploads/movies/") == true, "Missing local URL");
+            var saved = Path.Combine(temp.FullName, "wwwroot", path!.TrimStart('/'));
+            AssertTrue(File.ReadAllBytes(saved).SequenceEqual(image), "Local file content changed");
+
+            config["CLOUDINARY_URL"] = "cloudinary://123:test@demo";
+            var service = Storage();
+            var url = await service.SaveFileAsync(FileFor(image));
+            var digest = Convert.ToHexString(SHA256.HashData(image)).ToLowerInvariant();
+            AssertEqual($"https://res.cloudinary.com/demo/image/upload/v1/cinemahub/movies/{digest}.png", url, "Wrong CDN URL");
+            AssertEqual(1, temp.GetFiles("*.png", SearchOption.AllDirectories).Length, "Cloud upload left local files");
+            AssertTrue(!service.DeleteFile(url), "Shared CDN image should be retained");
+            try { await service.SaveFileAsync(FileFor(new byte[32])); throw new Exception("Invalid image accepted"); }
+            catch (InvalidOperationException) { }
+            http.Reject = true;
+            try { await service.SaveFileAsync(FileFor(image)); throw new Exception("Cloud error ignored"); }
+            catch (InvalidOperationException ex) { AssertTrue(ex.Message.Contains("503"), "Wrong error"); }
+            AssertEqual(2, http.Requests, "Unexpected upload request count");
+        }
+        finally { temp.Delete(true); }
+    }
+
+    private sealed class CloudinaryStub : HttpMessageHandler, IHttpClientFactory
+    {
+        public int Requests;
+        public bool Reject;
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests++;
+            AssertEqual(HttpMethod.Post, request.Method, "Wrong method");
+            AssertEqual("https://api.cloudinary.com/v1_1/demo/image/upload", request.RequestUri?.AbsoluteUri, "Wrong endpoint");
+            var fields = ((MultipartFormDataContent)request.Content!).ToDictionary(f => f.Headers.ContentDisposition!.Name!.Trim('"'));
+            var id = await fields["public_id"].ReadAsStringAsync(ct);
+            var timestamp = await fields["timestamp"].ReadAsStringAsync(ct);
+            var signed = $"overwrite=false&public_id={id}&timestamp={timestamp}test";
+            AssertEqual("false", await fields["overwrite"].ReadAsStringAsync(ct), "Unsafe overwrite");
+            AssertEqual("123", await fields["api_key"].ReadAsStringAsync(ct), "Wrong API key");
+            AssertEqual(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signed))).ToLowerInvariant(),
+                await fields["signature"].ReadAsStringAsync(ct), "Invalid signature");
+            var bytes = await fields["file"].ReadAsByteArrayAsync(ct);
+            AssertTrue(id.EndsWith(Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()), "Truncated image");
+            if (Reject) return new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new { secure_url = $"https://res.cloudinary.com/demo/image/upload/v1/{id}.png" })
+            };
+        }
     }
 
     private static void AssertEqual<T>(T expected, T actual, string message)

@@ -107,7 +107,7 @@ Hệ thống tập trung giải quyết trọn vẹn các bài toán nghiệp v�
 | **Thanh toán Điện tử** | VNPAY Payment Gateway | Thanh toán trực tuyến QR / ATM / Thẻ quốc tế, đồng bộ TTL 5 phút |
 | **Trí tuệ Nhân tạo (AI)**| Google Gemini API (`gemma-4-31b-it`) | Trợ lý ảo Gemma 4 31B tư vấn phim, lịch chiếu và vé của khách |
 | **Frontend UI/UX** | Razor Views, Bootstrap 5, Vanilla JS, Lotte Seat UX | Responsive trên mọi thiết bị, sơ đồ ghế co giãn & quét QR camera |
-| **CI/CD & Testing** | Docker Compose, Nginx, GitHub Actions, Custom Offline Suite | Kiểm thử 28 test case nghiệp vụ & triển khai container hoá |
+| **CI/CD & Testing** | Docker Compose, Nginx, GitHub Actions, Custom Offline Suite | Kiểm thử nghiệp vụ, sao lưu trước khi triển khai và phát hành container |
 
 ---
 
@@ -166,6 +166,20 @@ dotnet run --project Tests/CinemaManagement.Tests/CinemaManagement.Tests.csproj
 dotnet run --project CINEMA_MANAGEMENT.csproj
 ```
 Ứng dụng sẽ tự động áp dụng DDL khởi tạo schema PostgreSQL và chạy tại `https://localhost:7001` (hoặc `http://localhost:5000`).
+
+### 3. Sao lưu và lưu trữ ảnh phim
+
+- Máy quản trị giữ khóa riêng của `age`. VPS chỉ cần khóa công khai trong `/etc/cinemahub/backup-recipient`. Cất thêm một bản khóa riêng ở nơi an toàn, tách khỏi kho backup.
+- Trên VPS, chạy `bash scripts/backup-cinemahub.sh --local-only` để lưu PostgreSQL, ảnh, khóa giải mã dữ liệu và khóa vé vào `/var/backups/cinemahub`. Thư mục tạm dùng RAM tại `/dev/shm` nên cần đủ chỗ cho dữ liệu trước khi mã hóa.
+- Để gửi lên Drive, đặt cấu hình rclone với remote `cinemahub` và quyền `drive.file` tại `/etc/cinemahub/gdrive.conf` (quyền `600`). Chạy `bash scripts/backup-cinemahub.sh`. Tệp được kiểm tra checksum trong `CinemaHub/Backups`. Kiểm tra cảnh báo `missing-images.txt` nếu nguồn thiếu ảnh.
+- CI/CD sao lưu trước mỗi lần triển khai khi VPS đã có khóa công khai. Khi đã kết nối Drive, lỗi tải backup sẽ dừng triển khai. Chỉ các bản cục bộ cũ hơn 14 ngày mới được dọn sau khi lưu thành công và không thiếu ảnh.
+- Thử phục hồi từ máy quản trị bằng Bash hoặc PowerShell 7.4+ để giữ nguyên luồng nhị phân. Lệnh dưới đây dùng PostgreSQL tạm tách mạng và tự dọn sau khi kiểm tra.
+
+```bash
+age -d -i cinemahub.agekey backup.tar.age | ssh "$VPS" 'bash /opt/cinemahub/scripts/test-restore-cinemahub.sh'
+```
+
+Docker Compose 2.24+ đọc `CLOUDINARY_URL` từ `.env.cloudinary` riêng cho `web_app`. Nếu chưa có cấu hình, ảnh tiếp tục lưu trong volume `uploads_data`. Sau khi sao lưu, tạo lại container web với cấu hình mới và chạy `docker exec cinemahub_web dotnet CINEMA_MANAGEMENT.dll --migrate-movie-images`. Lệnh kiểm tra từng ảnh trên CDN trước khi cập nhật URL trong một giao dịch, giữ nguyên file gốc và dùng poster cùng phim khi thiếu banner đi kèm. Sao lưu lại sau khi chuyển.
 
 ---
 

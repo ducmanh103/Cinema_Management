@@ -59,6 +59,12 @@ logs/
 # Production Environment
 .env.prod
 .env
+.env.cloudinary
+*.agekey
+*.tar.age
+gdrive.conf
+google-desktop.json
+cloudinary.env
 
 # Nginx SSL Certificates
 nginx/certs/

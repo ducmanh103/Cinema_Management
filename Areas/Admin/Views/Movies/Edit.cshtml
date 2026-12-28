@@ -14,7 +14,7 @@
                     <i class="bi bi-pencil-square text-warning me-2"></i>Chỉnh Sửa Thông Tin Phim
                 </h4>
             </div>
-            <p class="text-muted small mb-0">Cập nhật chi tiết bộ phim, thay đổi poster hoặc tải banner mới lên server</p>
+            <p class="text-muted small mb-0">Cập nhật thông tin phim, poster và banner</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a asp-action="Details" asp-route-id="@Model.MovieId" class="btn btn-sm btn-outline-info rounded-pill px-3">
@@ -124,7 +124,7 @@
                         <ul class="nav nav-pills nav-fill mb-3 p-1 bg-white rounded-3 border" id="posterTabs" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active py-1 small fw-semibold" id="poster-file-tab" data-bs-toggle="pill" data-bs-target="#poster-file-pane" type="button" role="tab">
-                                    <i class="bi bi-upload me-1"></i> Tải tệp mới lên Server
+                                    <i class="bi bi-upload me-1"></i> Tải ảnh mới lên
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
@@ -139,7 +139,7 @@
                             <div class="tab-pane fade show active" id="poster-file-pane" role="tabpanel">
                                 <div class="mb-2">
                                     <input type="file" name="posterFile" id="posterFileInput" class="form-control form-control-sm" accept="image/*" />
-                                    <div class="form-text small text-muted">Tải tệp mới để thay thế poster hiện tại trên server.</div>
+                                    <div class="form-text small text-muted">Chọn ảnh mới để thay thế poster hiện tại.</div>
                                 </div>
                             </div>
                             <!-- Tab URL -->
@@ -153,7 +153,7 @@
                                     <div class="form-check mt-2">
                                         <input class="form-check-input" type="checkbox" name="downloadRemotePoster" id="downloadRemotePoster" value="true" />
                                         <label class="form-check-label small text-muted" for="downloadRemotePoster">
-                                            Tải ảnh từ xa về lưu trữ trên server nội bộ
+                                            Lưu bản sao poster từ liên kết này
                                         </label>
                                     </div>
                                 </div>
@@ -203,7 +203,7 @@
                         <ul class="nav nav-pills nav-fill mb-3 p-1 bg-white rounded-3 border" id="bannerTabs" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active py-1 small fw-semibold" id="banner-file-tab" data-bs-toggle="pill" data-bs-target="#banner-file-pane" type="button" role="tab">
-                                    <i class="bi bi-upload me-1"></i> Tải tệp mới lên Server
+                                    <i class="bi bi-upload me-1"></i> Tải ảnh mới lên
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
@@ -232,7 +232,7 @@
                                     <div class="form-check mt-2">
                                         <input class="form-check-input" type="checkbox" name="downloadRemoteBanner" id="downloadRemoteBanner" value="true" />
                                         <label class="form-check-label small text-muted" for="downloadRemoteBanner">
-                                            Tải banner từ xa về lưu trữ trên server nội bộ
+                                            Lưu bản sao banner từ liên kết này
                                         </label>
                                     </div>
                                 </div>
@@ -418,7 +418,7 @@
 
             $('#editMovieForm').on('submit', function () {
                 const btn = $('#saveMovieBtn');
-                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Đang cập nhật lên server...');
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Đang lưu thay đổi...');
                 return true;
             });
         });

@@ -96,7 +96,7 @@
         <!-- 2. QUẢN LÝ MEDIA: POSTER & BANNER (UPLOAD FILE HOẶC URL TỪ XA) -->
         <h6 class="fw-bold text-dark text-uppercase small mb-3 pb-2 border-bottom d-flex flex-wrap align-items-center gap-2">
             <i class="bi bi-images text-primary"></i> Hình Ảnh &amp; Banner Điện Ảnh
-            <span class="badge bg-light text-muted fw-normal" style="font-size:0.75rem;">Hỗ trợ JPG, PNG, WEBP, GIF (Tối đa 15MB)</span>
+            <span class="badge bg-light text-muted fw-normal" style="font-size:0.75rem;">Hỗ trợ JPG, PNG, WebP, GIF, AVIF (tối đa 15 MB)</span>
         </h6>
 
         <div class="row g-4 mb-4">
@@ -115,7 +115,7 @@
                         <ul class="nav nav-pills nav-fill mb-3 p-1 bg-white rounded-3 border" id="posterTabs" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active py-1 small fw-semibold" id="poster-file-tab" data-bs-toggle="pill" data-bs-target="#poster-file-pane" type="button" role="tab">
-                                    <i class="bi bi-upload me-1"></i> Tải tệp lên Server
+                                    <i class="bi bi-upload me-1"></i> Tải ảnh lên
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
@@ -130,7 +130,7 @@
                             <div class="tab-pane fade show active" id="poster-file-pane" role="tabpanel">
                                 <div class="mb-2">
                                     <input type="file" name="posterFile" id="posterFileInput" class="form-control form-control-sm" accept="image/*" />
-                                    <div class="form-text small text-muted">Chọn file ảnh từ thiết bị của bạn để lưu trực tiếp lên server.</div>
+                                    <div class="form-text small text-muted">Chọn ảnh poster từ thiết bị của bạn.</div>
                                 </div>
                             </div>
                             <!-- Tab URL -->
@@ -144,7 +144,7 @@
                                     <div class="form-check mt-2">
                                         <input class="form-check-input" type="checkbox" name="downloadRemotePoster" id="downloadRemotePoster" value="true" checked />
                                         <label class="form-check-label small text-muted" for="downloadRemotePoster">
-                                            Tải ảnh từ xa về lưu trữ trên server nội bộ (khuyên dùng)
+                                            Lưu bản sao poster từ liên kết này
                                         </label>
                                     </div>
                                 </div>
@@ -187,7 +187,7 @@
                         <ul class="nav nav-pills nav-fill mb-3 p-1 bg-white rounded-3 border" id="bannerTabs" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active py-1 small fw-semibold" id="banner-file-tab" data-bs-toggle="pill" data-bs-target="#banner-file-pane" type="button" role="tab">
-                                    <i class="bi bi-upload me-1"></i> Tải tệp lên Server
+                                    <i class="bi bi-upload me-1"></i> Tải ảnh lên
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
@@ -216,7 +216,7 @@
                                     <div class="form-check mt-2">
                                         <input class="form-check-input" type="checkbox" name="downloadRemoteBanner" id="downloadRemoteBanner" value="true" checked />
                                         <label class="form-check-label small text-muted" for="downloadRemoteBanner">
-                                            Tải banner từ xa về lưu trữ trên server nội bộ
+                                            Lưu bản sao banner từ liên kết này
                                         </label>
                                     </div>
                                 </div>
@@ -264,7 +264,7 @@
         <!-- 4. ACTION BUTTONS -->
         <div class="pt-3 border-top d-flex flex-wrap gap-2">
             <button type="submit" class="adm-btn-primary adm-btn-full-xs" id="saveMovieBtn">
-                <i class="bi bi-cloud-arrow-up-fill me-1"></i> Lưu Phim Mới Vào Server
+                <i class="bi bi-cloud-arrow-up-fill me-1"></i> Lưu phim mới
             </button>
             <a asp-action="Index" class="btn btn-outline-secondary rounded-3 px-4 adm-btn-full-xs">Hủy</a>
         </div>
@@ -397,7 +397,7 @@
             // Khi submit form, thêm trạng thái loading vào button
             $('#createMovieForm').on('submit', function () {
                 const btn = $('#saveMovieBtn');
-                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Đang tải lên server...');
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Đang lưu phim...');
                 return true;
             });
         });

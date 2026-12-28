@@ -65,6 +65,8 @@ services:
       - uploads_data:/app/wwwroot/uploads
     env_file:
       - ${ENV_FILE:-.env.prod}
+      - path: ./.env.cloudinary
+        required: false
     environment:
       - TZ=Asia/Ho_Chi_Minh
       - ASPNETCORE_ENVIRONMENT=Production

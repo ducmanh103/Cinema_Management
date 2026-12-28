@@ -34,30 +34,32 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
             return movie == null ? NotFound() : Ok(movie);
         }
 
-        // POST api/MoviesApi  [Admin] - Thêm phim qua JSON (hỗ trợ tự động tải ảnh từ xa về server)
+        private async Task<bool> CopyRemoteImagesAsync(CreateMovieDto dto)
+        {
+            static bool IsRemote(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && uri.Scheme is "http" or "https";
+            if (IsRemote(dto.PosterUrl))
+            {
+                dto.PosterUrl = await _fileStorage.DownloadAndSaveRemoteImageAsync(dto.PosterUrl!);
+                if (string.IsNullOrEmpty(dto.PosterUrl)) return false;
+            }
+            if (IsRemote(dto.BannerUrl))
+            {
+                dto.BannerUrl = await _fileStorage.DownloadAndSaveRemoteImageAsync(dto.BannerUrl!);
+                if (string.IsNullOrEmpty(dto.BannerUrl)) return false;
+            }
+            return true;
+        }
+
+        // POST api/MoviesApi  [Admin]
         [HttpPost]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Create([FromBody] CreateMovieDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
 
-            // Nếu cờ DownloadRemoteImages bật, tự động tải các URL từ xa về lưu trên server
-            if (dto.DownloadRemoteImages)
-            {
-                if (!string.IsNullOrWhiteSpace(dto.PosterUrl) &&
-                    (dto.PosterUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || dto.PosterUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
-                {
-                    var savedPoster = await _fileStorage.DownloadAndSaveRemoteImageAsync(dto.PosterUrl, "movies");
-                    if (!string.IsNullOrEmpty(savedPoster)) dto.PosterUrl = savedPoster;
-                }
-
-                if (!string.IsNullOrWhiteSpace(dto.BannerUrl) &&
-                    (dto.BannerUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || dto.BannerUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
-                {
-                    var savedBanner = await _fileStorage.DownloadAndSaveRemoteImageAsync(dto.BannerUrl, "movies");
-                    if (!string.IsNullOrEmpty(savedBanner)) dto.BannerUrl = savedBanner;
-                }
-            }
+            if (dto.DownloadRemoteImages && !await CopyRemoteImagesAsync(dto))
+                return BadRequest(new { error = "Không thể lưu bản sao ảnh từ liên kết." });
 
             var created = await _movieService.CreateMovieAsync(dto);
             return CreatedAtAction(nameof(GetById), new { id = created.MovieId }, created);
@@ -82,7 +84,8 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
             else if (!string.IsNullOrWhiteSpace(form.PosterUrl) && form.DownloadRemotePoster)
             {
                 var downloaded = await _fileStorage.DownloadAndSaveRemoteImageAsync(form.PosterUrl, "movies");
-                if (!string.IsNullOrEmpty(downloaded)) finalPosterUrl = downloaded;
+                if (string.IsNullOrEmpty(downloaded)) return BadRequest(new { error = "Không thể lưu bản sao poster." });
+                finalPosterUrl = downloaded;
             }
 
             // Xử lý Banner File hoặc Download
@@ -93,7 +96,8 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
             else if (!string.IsNullOrWhiteSpace(form.BannerUrl) && form.DownloadRemoteBanner)
             {
                 var downloaded = await _fileStorage.DownloadAndSaveRemoteImageAsync(form.BannerUrl, "movies");
-                if (!string.IsNullOrEmpty(downloaded)) finalBannerUrl = downloaded;
+                if (string.IsNullOrEmpty(downloaded)) return BadRequest(new { error = "Không thể lưu bản sao banner." });
+                finalBannerUrl = downloaded;
             }
 
             var dto = new CreateMovieDto
@@ -112,7 +116,7 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
             return CreatedAtAction(nameof(GetById), new { id = created.MovieId }, created);
         }
 
-        // POST api/MoviesApi/upload  [Admin] - Upload file ảnh đơn lẻ trả về đường dẫn URL trên server
+        // POST api/MoviesApi/upload  [Admin] - Lưu một ảnh và trả về URL
         [HttpPost("upload")]
         [Authorize(Roles = "Admin")]
         [Consumes("multipart/form-data")]
@@ -142,7 +146,7 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
 
         public record RemoteImageRequest(string ImageUrl);
 
-        // POST api/MoviesApi/download-remote  [Admin] - Tải ảnh từ URL bên ngoài về lưu trữ nội bộ trên server
+        // POST api/MoviesApi/download-remote  [Admin] - Lưu bản sao ảnh từ URL
         [HttpPost("download-remote")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> DownloadRemoteImage([FromBody] RemoteImageRequest request)
@@ -164,22 +168,8 @@ namespace CinemaManagement.Areas.Admin.Controllers.Api
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
 
-            if (dto.DownloadRemoteImages)
-            {
-                if (!string.IsNullOrWhiteSpace(dto.PosterUrl) &&
-                    (dto.PosterUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || dto.PosterUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
-                {
-                    var savedPoster = await _fileStorage.DownloadAndSaveRemoteImageAsync(dto.PosterUrl, "movies");
-                    if (!string.IsNullOrEmpty(savedPoster)) dto.PosterUrl = savedPoster;
-                }
-
-                if (!string.IsNullOrWhiteSpace(dto.BannerUrl) &&
-                    (dto.BannerUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || dto.BannerUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
-                {
-                    var savedBanner = await _fileStorage.DownloadAndSaveRemoteImageAsync(dto.BannerUrl, "movies");
-                    if (!string.IsNullOrEmpty(savedBanner)) dto.BannerUrl = savedBanner;
-                }
-            }
+            if (dto.DownloadRemoteImages && !await CopyRemoteImagesAsync(dto))
+                return BadRequest(new { error = "Không thể lưu bản sao ảnh từ liên kết." });
 
             var result = await _movieService.UpdateMovieAsync(id, dto);
             return result ? NoContent() : NotFound();
