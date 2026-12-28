@@ -47,9 +47,14 @@ while IFS= read -r url; do
   [[ $url =~ ^https://res\.cloudinary\.com/[a-z0-9_-]+/image/upload/v[0-9]+/cinemahub/movies/[a-zA-Z0-9_-]+\.(jpg|jpeg|webp|png|gif|avif)$ ]] || exit 1
   dest="$work/cloudinary/${url#https://res.cloudinary.com/}"
   mkdir -p "$(dirname "$dest")"
-  if ! curl -fsS --max-time 60 --max-filesize 15728640 --retry 2 "$url" -o "$dest" || ! test -s "$dest"; then
+  # Giữ đường dẫn theo URL trong DB nhưng lấy bản gốc chưa bị CDN nén.
+  original=${url/\/image\/upload\//\/image\/upload\/fl_original\/}
+  if ! curl -fsS --max-time 60 --max-filesize 15728640 --retry 2 "$original" -o "$dest" || ! test -s "$dest"; then
     rm -f "$dest"
     printf '%s\n' "$url" >> "$work/missing-images.txt"
+  elif [[ ${url##*/} =~ ^([a-f0-9]{64})\. ]] && [[ ${BASH_REMATCH[1]} != "$(sha256sum "$dest" | cut -d' ' -f1)" ]]; then
+    echo "Cloudinary original checksum mismatch: ${url##*/}" >&2
+    exit 1
   fi
 done < "$work/movie-images.txt"
 if [[ -f $work/missing-images.txt ]]; then

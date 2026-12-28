@@ -46,10 +46,16 @@ internal static class MovieImageMigration
             var extension = FileStorageService.DetectImageExtension(stream) ?? throw new InvalidDataException($"Ảnh không hợp lệ: {name}");
             var upload = new FormFile(stream, 0, stream.Length, "image", "movie" + extension);
             var url = await storage.SaveFileAsync(upload) ?? throw new InvalidOperationException("Không thể lưu ảnh phim.");
-            await using var cdn = await client.GetStreamAsync(url);
+            // Cloudinary có thể tự nén ảnh hiển thị. Kiểm tra bản gốc, giữ URL tối ưu cho website.
+            var originalUrl = url.Replace("/image/upload/", "/image/upload/fl_original/", StringComparison.Ordinal);
+            await using var cdn = await client.GetStreamAsync(originalUrl);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(cdn)).ToLowerInvariant();
             if (!url.Contains($"/cinemahub/movies/{hash}.", StringComparison.Ordinal))
                 throw new InvalidDataException("Nội dung trên CDN chưa khớp với ảnh gốc.");
+            using var delivery = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            delivery.EnsureSuccessStatusCode();
+            if (delivery.Content.Headers.ContentType?.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) != true)
+                throw new InvalidDataException("CDN không trả về ảnh hiển thị.");
             replacements.Add(path, url);
         }
 

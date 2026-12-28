@@ -181,6 +181,8 @@ age -d -i cinemahub.agekey backup.tar.age | ssh "$VPS" 'bash /opt/cinemahub/scri
 
 Docker Compose 2.24+ đọc `CLOUDINARY_URL` từ `.env.cloudinary` riêng cho `web_app`. Nếu chưa có cấu hình, ảnh tiếp tục lưu trong volume `uploads_data`. Sau khi sao lưu, tạo lại container web với cấu hình mới và chạy `docker exec cinemahub_web dotnet CINEMA_MANAGEMENT.dll --migrate-movie-images`. Lệnh kiểm tra từng ảnh trên CDN trước khi cập nhật URL trong một giao dịch, giữ nguyên file gốc và dùng poster cùng phim khi thiếu banner đi kèm. Sao lưu lại sau khi chuyển.
 
+Cloudinary có thể tự nén ảnh hiển thị. Lệnh chuyển ảnh và script sao lưu dùng [`fl_original`](https://cloudinary.com/documentation/optimize_by_default_settings) để tải bản gốc và đối chiếu SHA-256 với tên tệp do CinemaHub tạo. Website vẫn dùng URL đã tối ưu. Khi thử phục hồi, số ảnh được kiểm tra là số URL khác nhau trong dữ liệu phim, nên hai phim dùng chung ảnh hoặc một phim dùng poster thay banner chỉ cần lưu một bản.
+
 ---
 
 ## 💳 Thông Tin Kiểm Thử Thanh Toán VNPAY Sandbox
