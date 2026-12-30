@@ -14,14 +14,5 @@ namespace CinemaManagement.Models.ViewModels
         public List<string> Genres { get; set; } = new();
         public List<TheaterCardDto> Theaters { get; set; } = new();
         public List<ShowtimeDto> UpcomingShowtimes { get; set; } = new();
-
-        // Thống kê hệ thống thời gian thực từ PostgreSQL
-        public int TotalTheaters { get; set; }
-        public int TotalRooms { get; set; }
-        public int TotalSeats { get; set; }
-        public int ShowtimesToday { get; set; }
-        public int NowShowingCount { get; set; }
-        public int ComingSoonCount { get; set; }
     }
 }
-

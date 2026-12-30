@@ -12,176 +12,65 @@ namespace CinemaManagement.Controllers
 {
     public class HomeController : Controller
     {
-        private const string LandingSnapshotCacheKey = "cinema_home_landing_snapshot_v1";
-
         private readonly ILogger<HomeController> _logger;
         private readonly IMovieService _movieService;
+        private readonly IShowtimeService _showtimes;
         private readonly CinemaDbContext _context;
         private readonly IMemoryCache _cache;
 
-        public HomeController(
-            ILogger<HomeController> logger,
-            IMovieService movieService,
-            CinemaDbContext context,
-            IMemoryCache cache)
+        public HomeController(ILogger<HomeController> logger, IMovieService movieService,
+            IShowtimeService showtimes, CinemaDbContext context, IMemoryCache cache)
         {
             _logger = logger;
             _movieService = movieService;
+            _showtimes = showtimes;
             _context = context;
             _cache = cache;
         }
 
-        private sealed record LandingInfraSnapshot(
-            List<TheaterCardDto> Theaters,
-            List<ShowtimeDto> UpcomingShowtimes,
-            int TotalRooms,
-            int TotalSeats,
-            int ShowtimesToday);
-
         public async Task<IActionResult> Index()
         {
-            var allMovies = await _movieService.GetAllMoviesAsync();
-            var nowShowing = allMovies.Where(m => m.Status == "Now Showing").ToList();
-            var comingSoon = allMovies.Where(m => m.Status == "Coming Soon").ToList();
-
-            var featuredMovies = nowShowing
-                .Where(m => !string.IsNullOrWhiteSpace(m.BannerUrl))
-                .OrderByDescending(m => m.HasShowtimes)
+            var films = await _movieService.GetAllMoviesAsync();
+            var now = VietnamTime.Now;
+            var end = now.Date.AddDays(7);
+            var shows = await _cache.GetOrCreateAsync("cinema.public.week", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(45);
+                entry.Size = 1;
+                return await _showtimes.GetBookableAsync(now, end);
+            });
+            var upcoming = shows!.Where(s => s.StartTime > now).ToList();
+            var onSale = upcoming.Select(s => s.MovieId).ToHashSet();
+            var current = films.Where(m => m.Status == "Now Showing").ToList();
+            var soon = films.Where(m => m.Status == "Coming Soon").ToList();
+            var featured = current.Concat(soon)
+                .Where(m => !string.IsNullOrWhiteSpace(m.BannerUrl) || !string.IsNullOrWhiteSpace(m.PosterUrl))
+                .OrderByDescending(m => onSale.Contains(m.MovieId))
                 .ThenByDescending(m => m.BookedTicketCount)
-                .Take(5)
-                .ToList();
+                .ThenByDescending(m => m.BannerUrl != m.PosterUrl)
+                .Take(5).ToList();
 
-            if (featuredMovies.Count < 2)
+            var theaters = await _context.Theaters.AsNoTracking()
+                .Where(t => t.IsActive).OrderBy(t => t.City).ThenBy(t => t.TheaterName)
+                .Select(t => new TheaterCardDto
+                {
+                    TheaterId = t.TheaterId, TheaterName = t.TheaterName, Address = t.Address,
+                    City = t.City, RoomCount = t.Rooms.Count(r => r.IsActive)
+                }).ToListAsync();
+
+            return View(new HomeLandingViewModel
             {
-                var existingIds = featuredMovies.Select(f => f.MovieId).ToHashSet();
-                var extras = nowShowing
-                    .Concat(comingSoon)
-                    .Where(m => !existingIds.Contains(m.MovieId))
-                    .Take(5 - featuredMovies.Count);
-                featuredMovies.AddRange(extras);
-            }
-
-            var topBoxOffice = nowShowing
-                .Concat(comingSoon.Take(2))
-                .OrderByDescending(m => m.BookedTicketCount)
-                .ThenByDescending(m => m.HasShowtimes)
-                .ThenByDescending(m => MovieDisplayHelper.GetMovieRating(m.MovieId))
-                .Take(6)
-                .ToList();
-
-            var genres = nowShowing
-                .Concat(comingSoon)
-                .SelectMany(m => m.Genres)
-                .Where(g => !string.IsNullOrWhiteSpace(g))
-                .Distinct()
-                .OrderBy(g => g)
-                .ToList();
-
-            if (!_cache.TryGetValue(LandingSnapshotCacheKey, out LandingInfraSnapshot? snapshot) || snapshot == null)
-            {
-                var today = VietnamTime.Today;
-                var now = VietnamTime.Now;
-                var tomorrow = today.AddDays(1);
-                var weekAhead = tomorrow.AddDays(6);
-
-                var theaters = await _context.Theaters
-                    .AsNoTracking()
-                    .Select(t => new TheaterCardDto
-                    {
-                        TheaterId = t.TheaterId,
-                        TheaterName = t.TheaterName,
-                        Address = t.Address,
-                        City = t.City,
-                        Tier = t.Tier,
-                        BasePrice = t.BasePrice,
-                        RoomCount = t.Rooms.Count(r => r.IsActive),
-                        SeatCount = t.Rooms.Where(r => r.IsActive).Sum(r => (int?)r.SeatCount) ?? 0,
-                        ShowtimesToday = t.Rooms
-                            .SelectMany(r => r.Showtimes)
-                            .Count(s => s.StartTime >= today && s.StartTime < tomorrow),
-                        MoviesNow = t.Rooms
-                            .SelectMany(r => r.Showtimes)
-                            .Where(s => s.StartTime >= now && s.StartTime <= weekAhead)
-                            .Select(s => s.MovieId)
-                            .Distinct()
-                            .Count(),
-                        NextShowtime = t.Rooms
-                            .SelectMany(r => r.Showtimes)
-                            .Where(s => s.StartTime >= now)
-                            .OrderBy(s => s.StartTime)
-                            .Select(s => (DateTime?)s.StartTime)
-                            .FirstOrDefault()
-                    })
-                    .OrderByDescending(t => t.ShowtimesToday)
-                    .ThenBy(t => t.TheaterId)
-                    .ToListAsync();
-
-                var upcomingRaw = await _context.Showtimes
-                    .AsNoTracking()
-                    .Where(s => s.StartTime >= now && s.StartTime <= now.AddDays(3))
-                    .OrderBy(s => s.StartTime)
-                    .Take(14)
-                    .Select(s => new ShowtimeDto
-                    {
-                        ShowtimeId = s.ShowtimeId,
-                        StartTime = s.StartTime,
-                        Price = s.Price,
-                        MovieId = s.MovieId,
-                        MovieTitle = s.Movie.Title,
-                        MoviePosterUrl = s.Movie.PosterUrl,
-                        MovieDuration = s.Movie.Duration,
-                        MovieAgeRating = s.Movie.AgeRating,
-                        RoomId = s.RoomId,
-                        RoomName = s.Room.RoomName,
-                        RoomType = s.Room.RoomType,
-                        RoomPriceSurcharge = s.Room.PriceSurcharge,
-                        TheaterId = s.Room.TheaterId,
-                        TheaterName = s.Room.Theater.TheaterName,
-                        AvailableSeats = s.Room.SeatCount
-                            - s.Tickets.Count(tk => tk.Status == "Booked" || (tk.Status == "Pending" && (tk.HeldUntil == null || tk.HeldUntil > now)))
-                    })
-                    .ToListAsync();
-
-                var upcoming = upcomingRaw
-                    .Where(st => st.AvailableSeats > 0)
-                    .Take(8)
-                    .ToList();
-
-                snapshot = new LandingInfraSnapshot(
-                    Theaters: theaters,
-                    UpcomingShowtimes: upcoming,
-                    TotalRooms: theaters.Sum(t => t.RoomCount),
-                    TotalSeats: theaters.Sum(t => t.SeatCount),
-                    ShowtimesToday: theaters.Sum(t => t.ShowtimesToday));
-
-                _cache.Set(LandingSnapshotCacheKey, snapshot, TimeSpan.FromSeconds(60));
-            }
-
-            var vm = new HomeLandingViewModel
-            {
-                FeaturedMovies = featuredMovies,
-                NowShowing = nowShowing,
-                ComingSoon = comingSoon,
-                TopBoxOffice = topBoxOffice,
-                Genres = genres,
-                Theaters = snapshot.Theaters,
-                UpcomingShowtimes = snapshot.UpcomingShowtimes,
-                TotalTheaters = snapshot.Theaters.Count,
-                TotalRooms = snapshot.TotalRooms,
-                TotalSeats = snapshot.TotalSeats,
-                ShowtimesToday = snapshot.ShowtimesToday,
-                NowShowingCount = nowShowing.Count,
-                ComingSoonCount = comingSoon.Count
-            };
-
-            ViewBag.NowShowing = nowShowing;
-            ViewBag.ComingSoon = comingSoon;
-            ViewBag.FullWidth = true;
-
-            return View(vm);
+                FeaturedMovies = featured,
+                NowShowing = current,
+                ComingSoon = soon,
+                TopBoxOffice = current.Where(m => m.BookedTicketCount > 0)
+                    .OrderByDescending(m => m.BookedTicketCount).Take(5).ToList(),
+                Genres = current.Concat(soon).SelectMany(m => m.Genres)
+                    .Where(g => !string.IsNullOrWhiteSpace(g)).Distinct().Order().ToList(),
+                Theaters = theaters,
+                UpcomingShowtimes = upcoming
+            });
         }
-
-
 
         public async Task<IActionResult> Theaters()
         {

@@ -1,0 +1,39 @@
+@model HomeLandingViewModel
+@using System.Text.Json
+@{
+    var choices = Model.UpcomingShowtimes.GroupBy(s => s.MovieId).ToDictionary(
+        film => film.Key, film => film.GroupBy(s => s.TheaterId).Select(cinema => new
+        {
+            id = cinema.Key, name = cinema.First().TheaterName,
+            dates = cinema.GroupBy(s => s.StartTime.Date).Select(day => new
+            {
+                date = day.Key.ToString("dd/MM/yyyy"),
+                times = day.Select(s => new
+                {
+                    id = s.ShowtimeId,
+                    text = $"{s.StartTime:HH:mm} · {s.RoomName} · {StatusConstants.RoomType.GetDisplayName(s.RoomType)} · {s.Price.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} ₫"
+                })
+            })
+        }));
+}
+<div class="quick-buy">
+    <button class="quick-toggle" type="button" aria-controls="quickForm" aria-expanded="false">
+        <i class="bi bi-ticket-perforated"></i> Mua vé nhanh <i class="bi bi-chevron-down"></i>
+    </button>
+    <form method="get" asp-controller="Booking" asp-action="SelectSeat" id="quickForm" aria-label="Mua vé nhanh">
+        <label><span>1</span>
+            <select id="qbMovie" required aria-label="Chọn phim">
+                <option value="">Chọn phim</option>
+                @foreach (var film in Model.UpcomingShowtimes.DistinctBy(s => s.MovieId).OrderBy(s => s.MovieTitle))
+                {
+                    <option value="@film.MovieId">@film.MovieTitle</option>
+                }
+            </select>
+        </label>
+        <label><span>2</span><select aria-label="Chọn rạp" id="qbTheater" required disabled><option value="">Chọn rạp</option></select></label>
+        <label><span>3</span><select aria-label="Chọn ngày" id="qbDate" required disabled><option value="">Chọn ngày</option></select></label>
+        <label><span>4</span><select aria-label="Chọn suất" id="qbTime" name="showtimeId" required disabled><option value="">Chọn suất</option></select></label>
+        <button type="submit" class="buy-action" disabled>Chọn ghế <i class="bi bi-arrow-right"></i></button>
+    </form>
+    <script type="application/json" id="quickData">@Html.Raw(JsonSerializer.Serialize(choices))</script>
+</div>
