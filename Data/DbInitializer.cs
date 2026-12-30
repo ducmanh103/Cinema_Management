@@ -21,11 +21,18 @@ namespace CinemaManagement.Data
             {
                 if (!context.Database.CanConnect())
                 {
-                    Log.Warning(">>> Cảnh báo: Không thể kết nối PostgreSQL. Kiểm tra lại chuỗi kết nối hoặc container postgres_db.");
-                    return;
+                    throw new InvalidOperationException("PostgreSQL chưa sẵn sàng.");
                 }
 
-                // Tách từng bước DDL độc lập để đảm bảo bảng DataProtectionKeys và các cột luôn được tạo thành công
+                // Versioned, additive upgrades only. Serialize startup across replicas.
+                using var transaction = context.Database.BeginTransaction();
+                context.Database.ExecuteSqlRaw("""
+                    SET LOCAL lock_timeout = '10s';
+                    SELECT pg_advisory_xact_lock(917523001);
+                    CREATE TABLE IF NOT EXISTS "CinemaSchema" (
+                        "Version" int PRIMARY KEY, "AppliedAt" timestamptz NOT NULL DEFAULT now()
+                    );
+                    """);
                 string[] statements =
                 {
                     @"CREATE TABLE IF NOT EXISTS ""DataProtectionKeys"" (
@@ -360,23 +367,23 @@ namespace CinemaManagement.Data
                     @"CREATE UNIQUE INDEX IF NOT EXISTS ""UQ_MovieReviews_Movie_User"" ON ""MovieReviews""(""MovieId"", ""UserId"");"
                 };
 
-                foreach (var sql in statements)
+                if (!context.Database.SqlQueryRaw<int>("""SELECT "Version" AS "Value" FROM "CinemaSchema" """).Contains(1))
                 {
-                    try
+                    // Install the old baseline only on a database that predates it.
+                    if (!context.Database.SqlQueryRaw<bool>("""
+                        SELECT to_regclass('"AuditLogs"') IS NOT NULL AND EXISTS (
+                            SELECT FROM information_schema.columns WHERE table_schema = current_schema()
+                            AND table_name = 'Users' AND column_name = 'EmailHash') AS "Value"
+                        """).Single())
                     {
-                        context.Database.ExecuteSqlRaw(sql);
+                        foreach (var sql in statements) context.Database.ExecuteSqlRaw(sql);
                     }
-                    catch (Exception stepEx)
-                    {
-                        Log.Warning(stepEx, "Bỏ qua bước DDL không tương thích: {SqlPreview}", sql.Substring(0, Math.Min(60, sql.Length)));
-                    }
+                    context.Database.ExecuteSqlRaw(SchemaHealthCheck.VersionOne);
                 }
+                if (!context.Database.SqlQueryRaw<bool>(SchemaHealthCheck.Query).Single())
+                    throw new InvalidOperationException("CinemaHub schema is incomplete.");
 
                 var adminInitPassword = config["Admin:InitialPassword"] ?? Environment.GetEnvironmentVariable("ADMIN_INITIAL_PASSWORD");
-                var targetAdminPassword = (!string.IsNullOrWhiteSpace(adminInitPassword) && adminInitPassword.Length >= 8)
-                    ? adminInitPassword
-                    : "Admin@123";
-
                 var adminRole = context.Roles.FirstOrDefault(r => r.RoleName == "Admin");
                 if (adminRole == null)
                 {
@@ -386,6 +393,11 @@ namespace CinemaManagement.Data
                 }
 
                 var adminUser = context.Users.FirstOrDefault(u => u.Username.ToLower() == "admin");
+                if (string.IsNullOrEmpty(adminUser?.PasswordHash) &&
+                    (string.IsNullOrWhiteSpace(adminInitPassword) || adminInitPassword.Length < 8 ||
+                     adminInitPassword.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Cần ADMIN_INITIAL_PASSWORD để khởi tạo Admin.");
+
                 if (adminUser == null)
                 {
                     adminUser = new CinemaManagement.Models.User
@@ -394,7 +406,7 @@ namespace CinemaManagement.Data
                         FullName = "Quản Trị Viên CinemaHub",
                         Email = "admin@cinemahub.vn",
                         EmailHash = piiService.ComputeEmailHash("admin@cinemahub.vn"),
-                        PasswordHash = BCrypt.Net.BCrypt.HashPassword(targetAdminPassword),
+                        PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminInitPassword!),
                         RoleId = adminRole.RoleId,
                         Status = "Active",
                         EmailConfirmed = true,
@@ -407,7 +419,7 @@ namespace CinemaManagement.Data
                 else if (string.IsNullOrEmpty(adminUser.PasswordHash))
                 {
                     // Chỉ gán mật khẩu nếu tài khoản admin chưa từng có PasswordHash
-                    adminUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(targetAdminPassword);
+                    adminUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminInitPassword!);
                     if (string.IsNullOrEmpty(adminUser.EmailHash)) adminUser.EmailHash = piiService.ComputeEmailHash(adminUser.Email);
                     adminUser.SecurityStamp = Guid.NewGuid().ToString("N");
                     context.SaveChanges();
@@ -441,11 +453,13 @@ namespace CinemaManagement.Data
                     Log.Information("🔐 Đã đồng bộ EmailHash & mã hóa lại PII cho {Count} tài khoản người dùng.", rotatedCount);
                 }
 
+                transaction.Commit();
                 Log.Information("✅ PostgreSQL schema (TIMESTAMPTZ + Auth + DataProtection) đã sẵn sàng.");
             }
             catch (Exception ex)
             {
                 Log.Error(ex, ">>> Lỗi khi khởi tạo/nâng cấp PostgreSQL schema");
+                throw;
             }
         }
     }

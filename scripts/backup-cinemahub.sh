@@ -16,6 +16,12 @@ docker exec cinemahub_postgres sh -ec '
   exec pg_dump -Fc --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"
 ' > "$work/database.dump"
 docker exec -i cinemahub_postgres pg_restore --list < "$work/database.dump" >/dev/null
+if [[ ${VERIFY_RESTORE:-0} == 1 ]]; then
+  # Compare aggregate values only. Never emit sales totals into public CI logs.
+  docker exec -i cinemahub_postgres sh -ec '
+    exec psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+  ' < "$(dirname "$0")/backup-totals.sql" > "$work/expected-totals"
+fi
 docker cp cinemahub_web:/app/wwwroot/uploads "$work/uploads"
 docker cp cinemahub_web:/app/dp_keys "$work/dp_keys"
 # Chỉ giữ các khóa cần cho dữ liệu đã mã hóa và vé đã phát hành.
@@ -61,6 +67,10 @@ if [[ -f $work/missing-images.txt ]]; then
   echo "Warning: $(wc -l < "$work/missing-images.txt") missing source images. See missing-images.txt." >&2
 fi
 
+if [[ ${VERIFY_RESTORE:-0} == 1 ]]; then
+  (cd "$work" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+  tar -C "$work" -cf - . | bash "$(dirname "$0")/test-restore-cinemahub.sh"
+fi
 (
   cd "$work"
   find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS

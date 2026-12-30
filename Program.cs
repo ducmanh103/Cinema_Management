@@ -92,8 +92,11 @@ static void LoadDotEnvIfPresent(string filePath)
 try
 {
     var currentDir = Directory.GetCurrentDirectory();
-    LoadDotEnvIfPresent(Path.Combine(currentDir, ".env"));
-    LoadDotEnvIfPresent(Path.Combine(currentDir, ".env.prod"));
+    if (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") != "Testing")
+    {
+        LoadDotEnvIfPresent(Path.Combine(currentDir, ".env"));
+        LoadDotEnvIfPresent(Path.Combine(currentDir, ".env.prod"));
+    }
 
     Log.Information("🎬 CinemaHub starting up (PostgreSQL TIMESTAMPTZ UTC mode)...");
 
@@ -300,7 +303,7 @@ try
     builder.Services.AddDbContextPool<CinemaDbContext>(options =>
         options.UseNpgsql(rawConnStr), poolSize: 64);
 
-    var keysFolder = Path.Combine(builder.Environment.ContentRootPath, "dp_keys");
+    var keysFolder = Path.Combine(builder.Environment.IsEnvironment("Testing") ? currentDir : builder.Environment.ContentRootPath, "dp_keys");
     Directory.CreateDirectory(keysFolder);
     builder.Services.AddDataProtection()
         .PersistKeysToFileSystem(new DirectoryInfo(keysFolder))
@@ -466,6 +469,7 @@ try
     // 8. Health Checks
     // ================================
     builder.Services.AddHealthChecks()
+        .AddCheck<SchemaHealthCheck>("cinema-schema", tags: new[] { "ready" })
         .AddNpgSql(rawConnStr,
                    name: "postgresql",
                    tags: new[] { "db", "ready" });
@@ -474,29 +478,20 @@ try
     var app = builder.Build();
     // ================================
 
-    if (args is ["--migrate-movie-images"])
-    {
-        Environment.ExitCode = 1;
-        await MovieImageMigration.RunAsync(app);
-        Environment.ExitCode = 0;
-        return;
-    }
-
     var qrService = app.Services.GetRequiredService<IQrTicketService>();
     if (piiInstance.IsUsingDefaultKey || qrService.IsUsingDefaultSecret)
     {
-        if (builder.Configuration.GetValue<bool>("Security:RequireExplicitSecrets"))
+        if (app.Environment.IsProduction() || builder.Configuration.GetValue<bool>("Security:RequireExplicitSecrets"))
         {
             throw new InvalidOperationException("Thiếu Security:PiiMasterKey / Security:QrSecret khi Security:RequireExplicitSecrets đang bật.");
         }
-        if (app.Environment.IsProduction())
-        {
-            Log.Error("⚠️ CẢNH BÁO BẢO MẬT: Production đang dùng khóa mặc định (PiiDefault={PiiDefault}, QrDefault={QrDefault}). Hãy cấu hình PII_MASTER_KEY và QR_HMAC_SECRET riêng!", piiInstance.IsUsingDefaultKey, qrService.IsUsingDefaultSecret);
-        }
-        else
-        {
-            Log.Warning("ℹ️ Đang chạy môi trường {Env} với khóa fallback nội bộ (PiiDefault={PiiDefault}, QrDefault={QrDefault}).", app.Environment.EnvironmentName, piiInstance.IsUsingDefaultKey, qrService.IsUsingDefaultSecret);
-        }
+        Log.Warning("Development keys in use for {Env}", app.Environment.EnvironmentName);
+    }
+
+    if (args is ["--migrate-movie-images"])
+    {
+        await MovieImageMigration.RunAsync(app);
+        return;
     }
 
     // Cấu hình ForwardedHeaders chỉ tin cậy loopback và dải IP nội bộ Docker/LAN RFC1918
@@ -505,9 +500,9 @@ try
         ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
         ForwardLimit = 2
     };
-    forwardedOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
-    forwardedOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
-    forwardedOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+    forwardedOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+    forwardedOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+    forwardedOptions.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
     app.UseForwardedHeaders(forwardedOptions);
 
     // Đảm bảo khi truy cập qua tên miền (ví dụ cinemahubvn.io.vn đi qua CDN về cổng 80), Scheme luôn là https cho Google OAuth & Cookie
@@ -621,9 +616,12 @@ try
 }
 catch (Exception ex)
 {
+    Environment.ExitCode = 1;
     Log.Fatal(ex, "❌ CinemaHub terminated unexpectedly");
 }
 finally
 {
     Log.CloseAndFlush();
 }
+
+public partial class Program { }

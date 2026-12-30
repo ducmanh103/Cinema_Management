@@ -91,6 +91,8 @@ namespace CinemaManagement.Areas.Admin.Controllers
             var staffIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             int? staffId = int.TryParse(staffIdClaim, out int id) ? id : null;
 
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await TicketService.LockOrderAsync(_context, bookingOrderId);
             var order = await _context.BookingOrders
                 .Include(o => o.Tickets)
                 .FirstOrDefaultAsync(o => o.BookingOrderId == bookingOrderId);
@@ -145,6 +147,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
             });
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             TempData["Success"] = $"Đã xác nhận soát vé vào rạp thành công cho đơn {order.BookingCode}!";
             return RedirectToAction(nameof(Index), new { code = order.BookingCode });
         }
@@ -182,6 +185,8 @@ namespace CinemaManagement.Areas.Admin.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> MarkRefunded(int bookingOrderId)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await TicketService.LockOrderAsync(_context, bookingOrderId);
             var order = await _context.BookingOrders
                 .Include(o => o.Payment)
                 .FirstOrDefaultAsync(o => o.BookingOrderId == bookingOrderId);
@@ -208,6 +213,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
             });
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             TempData["Success"] = $"Đã xác nhận hoàn tiền xong cho đơn {order.BookingCode}.";
             return RedirectToAction(nameof(Index));
         }

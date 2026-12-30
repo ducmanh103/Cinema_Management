@@ -24,7 +24,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
         public async Task<IActionResult> Index(int? year)
         {
             int currentYear = CinemaManagement.Helpers.VietnamTime.Now.Year;
-            int selectedYear = year ?? currentYear;
+            int selectedYear = year is >= 2 and <= 9998 ? year.Value : currentYear;
 
             var yearStart = new DateTime(selectedYear, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
             var yearEnd = yearStart.AddYears(1);
@@ -71,6 +71,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
             ViewBag.ChartRevenue = chartData.Select(c => c.Total).ToArray();
             ViewBag.ChartTickets = chartData.Select(c => c.Count).ToArray();
 
+            // Aggregate once in PostgreSQL before computing the three report breakdowns.
             var paidTickets = await _context.Tickets
                 .AsNoTracking()
                 .Where(t => t.Status == StatusConstants.Ticket.Booked
@@ -87,6 +88,12 @@ namespace CinemaManagement.Areas.Admin.Controllers
                         ? t.UnitPrice
                         : (t.Payment != null ? t.Payment.Amount : t.Showtime.Price)
                 })
+                .GroupBy(t => new { t.MovieId, t.Title, t.PosterUrl, t.TheaterName, t.RoomType })
+                .Select(g => new
+                {
+                    g.Key.MovieId, g.Key.Title, g.Key.PosterUrl, g.Key.TheaterName, g.Key.RoomType,
+                    Amount = g.Sum(t => t.Amount), Tickets = g.Count()
+                })
                 .ToListAsync();
 
             var topMovies = paidTickets
@@ -97,7 +104,7 @@ namespace CinemaManagement.Areas.Admin.Controllers
                     MovieTitle = g.Key.Title,
                     PosterUrl = g.Key.PosterUrl,
                     TotalRevenue = g.Sum(x => x.Amount),
-                    TicketCount = g.Count()
+                    TicketCount = g.Sum(x => x.Tickets)
                 })
                 .OrderByDescending(x => x.TotalRevenue)
                 .Take(10)
@@ -107,13 +114,13 @@ namespace CinemaManagement.Areas.Admin.Controllers
 
             ViewBag.RevenueByTheater = paidTickets
                 .GroupBy(x => x.TheaterName)
-                .Select(g => new TheaterRevenueRow(g.Key, g.Count(), g.Sum(x => x.Amount)))
+                .Select(g => new TheaterRevenueRow(g.Key, g.Sum(x => x.Tickets), g.Sum(x => x.Amount)))
                 .OrderByDescending(r => r.TotalRevenue)
                 .ToList();
 
             ViewBag.RevenueByRoomType = paidTickets
                 .GroupBy(x => x.RoomType)
-                .Select(g => new RoomTypeRevenueRow(StatusConstants.RoomType.GetDisplayName(g.Key), g.Count(), g.Sum(x => x.Amount)))
+                .Select(g => new RoomTypeRevenueRow(StatusConstants.RoomType.GetDisplayName(g.Key), g.Sum(x => x.Tickets), g.Sum(x => x.Amount)))
                 .OrderByDescending(r => r.TotalRevenue)
                 .ToList();
 
@@ -124,12 +131,11 @@ namespace CinemaManagement.Areas.Admin.Controllers
                          && o.Payment.Status == StatusConstants.Payment.Completed
                          && o.Payment.PaidAt >= yearStart
                          && o.Payment.PaidAt < yearEnd)
-                .Select(o => new { o.BookingChannel, o.TotalAmount })
+                .GroupBy(o => o.BookingChannel)
+                .Select(g => new ChannelRevenueRow(g.Key, g.Count(), g.Sum(x => x.TotalAmount)))
                 .ToListAsync();
 
             ViewBag.RevenueByChannel = completedOrdersYear
-                .GroupBy(o => o.BookingChannel)
-                .Select(g => new ChannelRevenueRow(g.Key, g.Count(), g.Sum(x => x.TotalAmount)))
                 .OrderByDescending(c => c.TotalRevenue)
                 .ToList();
 

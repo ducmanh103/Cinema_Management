@@ -14,16 +14,29 @@ jobs:
   # ── Job 1: Build & Test ──
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: cinema_booking_test
+          POSTGRES_PASSWORD: ephemeral-${{ github.run_id }}
+          POSTGRES_DB: postgres
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U cinema_booking_test -d postgres"
+          --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Setup .NET 8
+      - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore dependencies
         run: dotnet restore "CINEMA_MANAGEMENT.csproj"
@@ -50,9 +63,24 @@ jobs:
           dotnet restore "Tests/CinemaManagement.Tests/CinemaManagement.Tests.csproj"
           dotnet run --project "Tests/CinemaManagement.Tests/CinemaManagement.Tests.csproj" --configuration Release --no-restore
 
+      - name: Integration tests with disposable PostgreSQL
+        env:
+          CINEMA_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports['5432'] }};Database=postgres;Username=cinema_booking_test;Password=ephemeral-${{ github.run_id }}
+        run: |
+          dotnet run --project Tests/CinemaManagement.BookingTests -c Release
+          dotnet run --project Tests/CinemaManagement.WebTests -c Release
+
+      - name: Test pull request image without publishing
+        if: github.event_name == 'pull_request'
+        run: |
+          docker build -t cinema-pr:test .
+          bash scripts/smoke-image.sh cinema-pr:test
+
   # ── Job 2: Build & Push Docker Image ──
   docker-publish:
     needs: build-and-test
+    outputs:
+      image: ${{ steps.verified.outputs.image }}
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -83,6 +111,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and Push Docker Image
+        id: publish
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -92,72 +121,70 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # ── Job 3: Deploy to VPS via SSH ──
+      - name: Verify exact registry image with PostgreSQL
+        id: verified
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          image="$REGISTRY/${IMAGE_NAME,,}@$DIGEST"
+          docker pull --quiet "$image"
+          bash scripts/smoke-image.sh "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
   deploy:
     needs: docker-publish
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: cinemahub-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
-
+      STAGE: /opt/cinemahub/incoming/${{ github.run_id }}-${{ github.run_attempt }}
+      IMAGE: ${{ needs.docker-publish.outputs.image }}
+      REVISION: ${{ github.sha }}
     steps:
-      - name: Checkout code
-        if: env.VPS_HOST != ''
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Copy compose, nginx & DB scripts to VPS
-        if: env.VPS_HOST != ''
+      - name: Require production configuration and the current main revision
+        run: |
+          test -n "$VPS_HOST"
+          test -n "$IMAGE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$REVISION"
+
+      - name: Stage files outside the live stack
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "docker-compose.yml,nginx/*,DB/CinemaManagement_PostgreSQL.sql,scripts/backup-cinemahub.sh,scripts/test-restore-cinemahub.sh"
-          target: "/opt/cinemahub"
+          source: "docker-compose.yml,nginx/nginx.conf,DB/CinemaManagement_PostgreSQL.sql,scripts/backup-cinemahub.sh,scripts/backup-totals.sql,scripts/test-restore-cinemahub.sh,scripts/deploy.sh"
+          target: ${{ env.STAGE }}
 
-      - name: Deploy via SSH
-        if: env.VPS_HOST != ''
+      - name: Back up, restore-check, deploy and verify
         uses: appleboy/ssh-action@v1
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          REGISTRY_ACTOR: ${{ github.actor }}
+          VPS_ENV_UPDATE_B64: ${{ secrets.VPS_ENV_UPDATE_B64 }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           password: ${{ secrets.VPS_PASSWORD }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          envs: GHCR_TOKEN,REGISTRY_ACTOR,IMAGE,REVISION,STAGE,VPS_ENV_UPDATE_B64
+          command_timeout: 15m
           script: |
-            cd /opt/cinemahub
-            if [ -s /etc/cinemahub/backup-recipient ] && docker container inspect cinemahub_postgres >/dev/null 2>&1; then
-              if [ -s /etc/cinemahub/gdrive.conf ]; then
-                bash scripts/backup-cinemahub.sh || exit 1
-              else
-                bash scripts/backup-cinemahub.sh --local-only || exit 1
-              fi
-            fi
-            if [ -n "${{ secrets.VPS_ENV_UPDATE_B64 }}" ]; then
-              touch .env.prod
-              tmp_env=$(mktemp)
-              printf '%s' "${{ secrets.VPS_ENV_UPDATE_B64 }}" | base64 -d | tr -d '\r' > "$tmp_env"
-              while IFS= read -r line || [ -n "$line" ]; do
-                case "$line" in
-                  ''|\#*) continue ;;
-                  *=*)
-                    k="${line%%=*}"
-                    v="${line#*=}"
-                    case "$k" in
-                      ''|*[!A-Za-z0-9_]*) continue ;;
-                    esac
-                    sed -i "/^${k}=/d" .env.prod
-                    printf '\n%s=%s\n' "$k" "$v" >> .env.prod
-                    ;;
-                esac
-              done < "$tmp_env"
-              rm -f "$tmp_env"
-              sed -i '/^[[:space:]]*$/N;/^\n$/D' .env.prod
-              chmod 600 .env.prod
-            fi
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            docker compose --env-file .env.prod pull
-            docker compose --env-file .env.prod up -d --remove-orphans
-            docker exec cinemahub_nginx nginx -s reload || true
-            docker image prune -f
-            echo "✅ Deployed $(date)"
+            set -eu
+            export DOCKER_CONFIG="$(mktemp -d)"
+            trap 'rm -f "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG" || true' EXIT
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$REGISTRY_ACTOR" --password-stdin
+            unset GHCR_TOKEN
+            bash "$STAGE/scripts/deploy.sh"
+      - name: Record release
+        run: echo "Deployed $REVISION — $IMAGE" >> "$GITHUB_STEP_SUMMARY"

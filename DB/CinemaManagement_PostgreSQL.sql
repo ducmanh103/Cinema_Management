@@ -9,6 +9,8 @@
 -- =======================================================
 SET TIME ZONE 'Asia/Ho_Chi_Minh';
 
+DROP TABLE IF EXISTS "TicketEmailOutbox" CASCADE;
+DROP TABLE IF EXISTS "CinemaSchema" CASCADE;
 DROP TABLE IF EXISTS "PasswordResetTokens" CASCADE;
 DROP TABLE IF EXISTS "DataProtectionKeys" CASCADE;
 DROP TABLE IF EXISTS "MovieReviews" CASCADE;
@@ -307,9 +309,7 @@ CREATE INDEX "IX_Payments_Status_Pending" ON "Payments"("Status") WHERE "Status"
 -- Roles
 INSERT INTO "Roles" ("RoleName") VALUES ('Admin'), ('Staff'), ('Customer');
 
--- Admin User (Pass: Admin@123)
-INSERT INTO "Users" ("Username", "PasswordHash", "FullName", "Email", "RoleId", "Status")
-VALUES ('admin', '$2a$11$V.Co51b1VTU8zRBPdCcMUeYFNuCBgiTGoyngz5kPfWe3iyFC1AcKq', 'Nguyễn Đức Mạnh', 'necma2005@gmail.com', 1, 'Active');
+-- DbInitializer creates the initial administrator from ADMIN_INITIAL_PASSWORD.
 
 -- Genres
 INSERT INTO "Genres" ("GenreName")

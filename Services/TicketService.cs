@@ -454,6 +454,31 @@ namespace CinemaManagement.Services
             return (ticketDto, paymentId);
         }
 
+        // Acquire the order lock in a separate statement. Under READ COMMITTED the
+        // next query then sees the tickets and payment committed by the prior owner.
+        internal static Task LockOrderAsync(CinemaDbContext db, int orderId) =>
+            db.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM "BookingOrders" WHERE "BookingOrderId" = {orderId} FOR UPDATE
+                """);
+
+        internal static async Task<List<BookingOrder>> LockPendingOrdersAsync(
+            CinemaDbContext db, IQueryable<BookingOrder> candidates)
+        {
+            var ids = await candidates.Select(o => o.BookingOrderId).ToArrayAsync();
+            if (ids.Length == 0) return [];
+
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM "BookingOrders" WHERE "BookingOrderId" = ANY({ids})
+                ORDER BY "BookingOrderId" FOR UPDATE
+                """);
+            return await candidates.Where(o => ids.Contains(o.BookingOrderId))
+                .Include(o => o.Tickets).Include(o => o.Payment).ToListAsync();
+        }
+
+        internal const string PaymentNotFound = "Không tìm thấy đơn thanh toán.";
+        internal const string InvalidTransaction = "Mã giao dịch VNPay không hợp lệ cho đơn thanh toán này.";
+        internal const string AmountMismatch = "Số tiền thanh toán không khớp";
+
         public async Task<(bool Handled, string? ErrorReason)> ConfirmPaymentAsync(
             int paymentId,
             string transactionId,
@@ -462,14 +487,32 @@ namespace CinemaManagement.Services
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
+            await _context.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM "BookingOrders"
+                WHERE "BookingOrderId" = (SELECT "BookingOrderId" FROM "Payments" WHERE "PaymentId" = {paymentId})
+                FOR UPDATE
+                """);
+            await _context.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM "Payments" WHERE "PaymentId" = {paymentId} FOR UPDATE
+                """);
             var payment = await _context.Payments
                 .Include(p => p.Ticket)
                 .Include(p => p.BookingOrder)
                     .ThenInclude(o => o!.Tickets)
                 .FirstOrDefaultAsync(p => p.PaymentId == paymentId);
 
-            if (payment == null)
-                return (false, "Không tìm thấy đơn thanh toán.");
+            if (payment == null || payment.BookingOrder?.BookingChannel == StatusConstants.BookingChannel.POS)
+                return (false, PaymentNotFound);
+
+            if (paidAmount != payment.Amount || (payment.BookingOrder != null && payment.Amount != payment.BookingOrder.TotalAmount))
+                return (false, $"{AmountMismatch} (VNPay trả về: {paidAmount:N0}₫, Giá vé: {payment.Amount:N0}₫).");
+
+            if (success && (string.IsNullOrWhiteSpace(transactionId) || transactionId == "0" ||
+                            transactionId.Length > 100 || (payment.TransactionId != null && payment.TransactionId != transactionId)))
+                return (false, InvalidTransaction);
+
+            if (payment.Status == StatusConstants.Payment.Refunded)
+                return (false, "Giao dịch đã được hoàn tiền.");
 
             if (payment.Status == StatusConstants.Payment.Completed)
                 return (true, null);
@@ -477,11 +520,17 @@ namespace CinemaManagement.Services
             if (payment.Status == StatusConstants.Payment.PaidButExpired || payment.BookingOrder?.Status == StatusConstants.Order.NeedsRefund)
                 return (false, $"Đơn giữ ghế {payment.BookingOrder?.BookingCode} đã hết hạn {HoldTtlMinutes} phút và ghế đã được khách khác đặt. Hệ thống đã ghi nhận giao dịch cần hoàn tiền.");
 
-            if (paidAmount.HasValue && Math.Abs(paidAmount.Value - payment.Amount) > 0.01m)
-                return (false, $"Số tiền thanh toán không khớp (VNPay trả về: {paidAmount.Value:N0}₫, Giá vé: {payment.Amount:N0}₫).");
+            if (success)
+            {
+                // Two different orders must not redeem the same VNPay transaction.
+                await _context.Database.ExecuteSqlAsync($"""
+                    SELECT pg_advisory_xact_lock(hashtextextended({transactionId}, 0))
+                    """);
+                if (await _context.Payments.AnyAsync(p => p.PaymentId != paymentId && p.TransactionId == transactionId))
+                    return (false, InvalidTransaction);
+            }
 
             var utcNow = VietnamTime.UtcNow;
-            var nowVn = VietnamTime.Now;
 
             // Xử lý đơn mới (BookingOrder)
             if (payment.BookingOrder != null)
@@ -516,13 +565,17 @@ namespace CinemaManagement.Services
                 // Giao dịch VNPay thành công -> Kiểm tra xem đơn có bị hết hạn TTL 5 phút hoặc bị hủy trước đó không (Late IPN)
                 if (order.Status == StatusConstants.Order.Expired || order.Status == StatusConstants.Order.Cancelled || payment.Status == StatusConstants.Payment.Failed)
                 {
+                    // A new sale references this showtime via a foreign key. Wait for
+                    // those inserts before deciding whether the old seats can be restored.
+                    await _context.Database.ExecuteSqlAsync($"""
+                        SELECT 1 FROM "Showtimes" WHERE "ShowtimeId" = {order.ShowtimeId} FOR UPDATE
+                        """);
                     var seatIds = order.Tickets.Select(t => t.SeatId).ToList();
                     bool seatTakenByAnother = await _context.Tickets.AnyAsync(t =>
                         t.ShowtimeId == order.ShowtimeId
                         && seatIds.Contains(t.SeatId)
                         && t.BookingOrderId != order.BookingOrderId
-                        && (t.Status == StatusConstants.Ticket.Booked
-                            || (t.Status == StatusConstants.Ticket.Pending && (t.HeldUntil == null || t.HeldUntil > nowVn))));
+                        && (t.Status == StatusConstants.Ticket.Booked || t.Status == StatusConstants.Ticket.Pending));
 
                     if (seatTakenByAnother)
                     {
@@ -770,6 +823,8 @@ namespace CinemaManagement.Services
             bool isStaffOverride = false,
             string? actorUsername = null)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await LockOrderAsync(_context, bookingOrderId);
             var order = await _context.BookingOrders
                 .Include(o => o.Showtime)
                 .Include(o => o.Tickets)
@@ -781,6 +836,9 @@ namespace CinemaManagement.Services
 
             if (!isStaffOverride && order.UserId != userId)
                 return (false, "Bạn không có quyền hủy đơn vé này.");
+
+            if (order.Status == StatusConstants.Order.NeedsRefund)
+                return (false, "Đơn vé đang chờ hoàn tiền.");
 
             if (order.Status == StatusConstants.Order.Cancelled || order.Status == StatusConstants.Order.Expired)
                 return (false, "Đơn vé đã ở trạng thái hủy hoặc hết hạn.");
@@ -828,6 +886,7 @@ namespace CinemaManagement.Services
             });
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             await _seatNotifier.NotifySeatsChangedAsync(order.ShowtimeId, releasedSeatIds, "Available");
 
             return (true, $"Đã hủy đơn vé {order.BookingCode}.");
@@ -835,21 +894,18 @@ namespace CinemaManagement.Services
 
         public async Task<bool> CancelTicketAsync(int ticketId, int userId)
         {
-            var ticket = await _context.Tickets
-                .Include(t => t.Showtime)
-                .FirstOrDefaultAsync(t => t.TicketId == ticketId && t.UserId == userId);
-
-            if (ticket == null || ticket.Status == StatusConstants.Ticket.Cancelled)
-                return false;
-
-            if (ticket.CheckedInAt.HasValue)
-                return false;
-
-            if (ticket.BookingOrderId.HasValue)
+            // Do not track the ticket until CancelOrderAsync has acquired its lock.
+            var owned = _context.Tickets.Where(t => t.TicketId == ticketId && t.UserId == userId);
+            var orderId = await owned.Select(t => t.BookingOrderId).FirstOrDefaultAsync();
+            if (orderId.HasValue)
             {
-                var (ok, _) = await CancelOrderAsync(ticket.BookingOrderId.Value, userId);
+                var (ok, _) = await CancelOrderAsync(orderId.Value, userId);
                 return ok;
             }
+
+            var ticket = await owned.Include(t => t.Showtime).FirstOrDefaultAsync(t => t.BookingOrderId == null);
+            if (ticket == null || ticket.Status == StatusConstants.Ticket.Cancelled || ticket.CheckedInAt.HasValue)
+                return false;
 
             int cutoff = Math.Max(0, _options.CancelCutoffMinutes);
             if (ticket.Showtime != null && ticket.Showtime.StartTime <= VietnamTime.Now.AddMinutes(cutoff))
@@ -868,13 +924,12 @@ namespace CinemaManagement.Services
 
         public async Task<int> ReleaseUserPendingTicketsAsync(int userId, int? showtimeId = null)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
             var nowVn = VietnamTime.Now;
             var releasedMap = new Dictionary<int, HashSet<int>>();
             int affected = 0;
 
             var orderQuery = _context.BookingOrders
-                .Include(o => o.Tickets)
-                .Include(o => o.Payment)
                 .Where(o => o.Status == StatusConstants.Order.Pending);
 
             if (showtimeId.HasValue)
@@ -888,7 +943,7 @@ namespace CinemaManagement.Services
                 orderQuery = orderQuery.Where(o => o.UserId == userId || (o.HeldUntil != null && o.HeldUntil <= nowVn));
             }
 
-            var pendingOrders = await orderQuery.ToListAsync();
+            var pendingOrders = await LockPendingOrdersAsync(_context, orderQuery);
             foreach (var order in pendingOrders)
             {
                 order.Status = (order.HeldUntil.HasValue && order.HeldUntil <= nowVn)
@@ -942,6 +997,7 @@ namespace CinemaManagement.Services
             if (affected > 0 || pendingOrders.Count > 0)
             {
                 await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
                 await BroadcastSeatChangesAsync(releasedMap, "Available");
             }
 
@@ -953,14 +1009,11 @@ namespace CinemaManagement.Services
             DateTime nowVn,
             Dictionary<int, HashSet<int>> releasedMap)
         {
-            var expiredOrders = await _context.BookingOrders
-                .Include(o => o.Tickets)
-                .Include(o => o.Payment)
+            var expiredOrders = await LockPendingOrdersAsync(_context, _context.BookingOrders
                 .Where(o => o.ShowtimeId == showtimeId
                          && o.Status == StatusConstants.Order.Pending
                          && o.HeldUntil != null
-                         && o.HeldUntil <= nowVn)
-                .ToListAsync();
+                         && o.HeldUntil <= nowVn));
 
             foreach (var order in expiredOrders)
             {
@@ -982,6 +1035,7 @@ namespace CinemaManagement.Services
             var staleTickets = await _context.Tickets
                 .Include(t => t.Payment)
                 .Where(t => t.ShowtimeId == showtimeId
+                         && t.BookingOrderId == null
                          && t.Status == StatusConstants.Ticket.Pending
                          && t.HeldUntil != null
                          && t.HeldUntil <= nowVn)
@@ -1005,13 +1059,10 @@ namespace CinemaManagement.Services
             Dictionary<int, HashSet<int>> releasedMap)
         {
             // Hủy toàn bộ đơn Pending Online cũ của user trên MỌI suất chiếu (1 User = 1 Đơn Pending)
-            var existingOrders = await _context.BookingOrders
-                .Include(o => o.Tickets)
-                .Include(o => o.Payment)
+            var existingOrders = await LockPendingOrdersAsync(_context, _context.BookingOrders
                 .Where(o => o.UserId == userId
                          && o.Status == StatusConstants.Order.Pending
-                         && o.BookingChannel == StatusConstants.BookingChannel.Online)
-                .ToListAsync();
+                         && o.BookingChannel == StatusConstants.BookingChannel.Online));
 
             foreach (var oldOrder in existingOrders)
             {
@@ -1033,7 +1084,7 @@ namespace CinemaManagement.Services
 
             var legacyPending = await _context.Tickets
                 .Include(t => t.Payment)
-                .Where(t => t.UserId == userId && t.Status == StatusConstants.Ticket.Pending)
+                .Where(t => t.UserId == userId && t.BookingOrderId == null && t.Status == StatusConstants.Ticket.Pending)
                 .ToListAsync();
 
             foreach (var tk in legacyPending)

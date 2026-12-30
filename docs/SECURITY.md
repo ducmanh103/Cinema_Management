@@ -3,6 +3,8 @@
 *Dự án Thiết kế & Triển khai An toàn Thông tin Đa Lớp (Defense-in-Depth)*  
 *Tiêu chuẩn đối chiếu: OWASP Top 10:2021, OWASP Top 10 for LLM:2025, STRIDE Threat Model, Nghị định 13/2023/NĐ-CP (PDPD)*
 
+Xem [kế hoạch kiểm chứng bảo mật và tiêu chí phát hành](SECURITY_PLAN.md) để theo dõi các việc cần thực hiện.
+
 ---
 
 ## 1. TỔNG QUAN KIẾN TRÚC BẢO MẬT ĐA LỚP (DEFENSE-IN-DEPTH)
@@ -61,7 +63,7 @@ CinemaHub được xây dựng trên nguyên tắc **Zero Trust** và kiến tr�
 | **A03:2021** | **Injection (SQL, XSS)** | DOM XSS trong `theaters.js` và `chatbot.js`; Chart.js dùng `Html.Raw`. | • Dùng EF Core Parameterized Queries 100% (chống SQLi).<br>• Viết lại hàm Markdown parser không unescape HTML, chỉ cho phép scheme an toàn.<br>• Khử khuẩn XSS qua `window.CinemaSecurity.escapeHtml`.<br>• Thay `Html.Raw` bằng `JsonSerializer.Serialize`. |
 | **A04:2021** | **Insecure Design** | Admin không có MFA; mật khẩu admin bị reset về mặc định mỗi khi khởi động lại ứng dụng. | • Xoá bỏ hoàn toàn cơ chế reset mật khẩu Admin trong `DbInitializer.cs`.<br>• Thiết kế luồng MFA OTP 6 số qua Email & Telegram cho tài khoản quản trị. |
 | **A05:2021** | **Security Misconfiguration** | File `.git`, `.env` và Swagger mở công khai; thiếu security headers. | • Nginx chặn triệt để `.git`, `.env`, `/swagger` trả về HTTP 404.<br>• Bổ sung HSTS, CSP, COOP, CORP, X-Content-Type-Options: nosniff. |
-| **A06:2021** | **Vulnerable & Outdated Components** | Gói phụ thuộc cũ dính 28 lỗ hổng High (Pkcs, Memory, Asn1, Xml). | • Nâng cấp toàn bộ package references lên phiên bản vá lỗi chính thức (.NET 8.0.13, Pkcs 8.0.2, Xml 8.0.5).<br>• Kiểm tra `dotnet list package --vulnerable` đạt kết quả: **0 vulnerabilities**. |
+| **A06:2021** | **Vulnerable & Outdated Components** | Theo dõi gói trực tiếp và phụ thuộc bắc cầu. | Dùng .NET 10 LTS và kiểm tra NuGet trên từng bản build. Xem trạng thái tại [GitHub Actions](../.github/workflows/ci-cd.yml). |
 | **A07:2021** | **Identification & Authentication Failures** | VPS mở SSH password không có fail2ban; Session thiếu SecurityStamp check. | • Triển khai SSH Ed25519 key.<br>• Kích hoạt Fail2ban sshd jail (ban 1 giờ sau 5 lần sai).<br>• Bật `OnValidatePrincipal` kiểm tra SecurityStamp thu hồi phiên tức thì. |
 | **A08:2021** | **Software & Data Integrity Failures** | Tải ảnh từ URL từ xa không kiểm tra Magic Bytes; dễ bị SSRF và giả mạo SVG XSS. | • Loại bỏ hỗ trợ SVG/JFIF.<br>• Kiểm tra Magic Bytes nhị phân (JPEG, PNG, GIF, WEBP).<br>• Kiểm tra DNS IP, chặn kết nối đến loopback, private IP, Docker network. |
 | **A09:2021** | **Security Logging & Monitoring Failures** | Không có Audit Log cho các hành vi quản trị; chỉ ghi log text thông thường. | • Xây dựng bảng `AuditLogs` lưu trữ: UserId, Action, EntityName, EntityId, Details, IpAddress, Timestamp.<br>• Tích hợp Telegram Alert cảnh báo real-time khi có lỗi hệ thống hoặc hành vi bất thường. |
@@ -111,5 +113,5 @@ CinemaHub được xây dựng trên nguyên tắc **Zero Trust** và kiến tr�
 - **CSP Nonce theo từng Request:** `CspNonceTagHelper` gắn `nonce` ngẫu nhiên vào thẻ `<script>`, loại bỏ `'unsafe-inline'` khỏi `script-src` / `script-src-elem`.
 - **Google reCAPTCHA v2 Toàn Diện:** Áp dụng trên cả Đăng ký (`/Account/Register`), Đăng nhập Khách (`/Account/Login`), Đăng nhập Quản trị (`/Admin/Account/Login`) và Quên mật khẩu (`/Account/ForgotPassword`).
 - **Xác thực SignalR & Hardening Proxy/Cookie:** `SeatHub` gắn `[Authorize]` + kiểm tra `showtimeId > 0`; `ForwardedHeaders` chỉ tin cậy loopback và dải mạng Docker/LAN RFC1918; Cookie tự động nâng `CookieSecurePolicy.Always` ở Production; `/app/dp_keys` khóa quyền `chmod 700` kèm `SetDefaultKeyLifetime(90d)`.
-- **CI/CD Security Gate & Backup Mã hóa:** NuGet vulnerable scan và Gitleaks chạy ở chế độ hard-fail chặn deploy khi có lỗ hổng hoặc lộ bí mật; script `scripts/backup-postgres-encrypted.sh` sao lưu PostgreSQL mã hóa AES-256-CBC lưu 14 ngày.
+- **Kiểm tra CI/CD và sao lưu.** Pipeline chạy NuGet, Gitleaks, test nghiệp vụ, test HTTP và thử ảnh Linux. [Quy trình triển khai](SECURITY_PLAN.md) sử dụng backup age, kiểm chứng phục hồi trên PostgreSQL tạm và quay lui ảnh theo digest.
 

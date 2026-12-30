@@ -52,7 +52,7 @@ services:
 
   # ── 2. CinemaHub Web Application (.NET 8 Workstation GC) ──
   web_app:
-    image: ghcr.io/ducmanh103/cinema_management:latest
+    image: ${CINEMA_WEB_IMAGE:-ghcr.io/ducmanh103/cinema_management:latest}
     container_name: cinemahub_web
     restart: unless-stopped
     depends_on:
@@ -87,11 +87,12 @@ services:
       - Telegram__ChatId=${TELEGRAM_ALERT_CHAT_ID:-}
       - Recaptcha__SiteKey=${RECAPTCHA_SITE_KEY:-}
       - Recaptcha__SecretKey=${RECAPTCHA_SECRET_KEY:-}
+      - Security__RequireExplicitSecrets=true
       - Security__QrSecret=${QR_HMAC_SECRET:-}
       - Security__PiiMasterKey=${PII_MASTER_KEY:-}
       - ADMIN_INITIAL_PASSWORD=${ADMIN_INITIAL_PASSWORD:-}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/ready"]
       interval: 30s
       timeout: 5s
       retries: 3

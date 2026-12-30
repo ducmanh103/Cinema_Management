@@ -1,8 +1,8 @@
 # 🎬 CinemaHub - Enterprise Cinema Management & Online Booking Platform
 
 <p align="center">
-  <img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 8" />
-  <img src="https://img.shields.io/badge/C%23-12-239120?style=for-the-badge&logo=csharp&logoColor=white" alt="C# 12" />
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
+  <img src="https://img.shields.io/badge/C%23-12-239120?style=for-the-badge&logo=csharp&logoColor=white" alt="C# 14" />
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
   <img src="https://img.shields.io/badge/SignalR-Realtime-512BD4?style=for-the-badge" alt="SignalR Realtime" />
   <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
@@ -22,7 +22,7 @@
 
 ## 📌 Tổng Quan Dự Án (Project Overview)
 
-**CinemaHub** là nền tảng quản lý rạp chiếu phim và đặt vé trực tuyến theo kiến trúc **Modular Monolith** trên **ASP.NET Core 8 MVC**, **Entity Framework Core 8**, **SignalR** và **PostgreSQL 16**.
+**CinemaHub** là nền tảng quản lý rạp chiếu phim và đặt vé trực tuyến theo kiến trúc **Modular Monolith** trên **ASP.NET Core 10 MVC**, **Entity Framework Core 10**, **SignalR** và **PostgreSQL 16**.
 
 Hệ thống tập trung giải quyết trọn vẹn các bài toán nghiệp vụ & kỹ thuật thực tế của chuỗi rạp chiếu phim:
 1. **Đặt vé & Giữ ghế đồng thời cao (Zero Overbooking):** Sơ đồ ghế đồng bộ thời gian thực qua SignalR (`/hubs/seats`), khóa ghế ở bước Checkout với **TTL 5 phút đồng bộ VNPAY (`vnp_ExpireDate`)**, ràng buộc **1 User = 1 đơn Pending**, kiểm tra **3 quy tắc chống ghế lẻ CGV/Lotte** và Worker nền tự giải phóng ghế quá hạn.
@@ -48,7 +48,7 @@ Hệ thống tập trung giải quyết trọn vẹn các bài toán nghiệp v�
                                      │ (Internal Docker Network)
                                      ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│ TẦNG ỨNG DỤNG (ASP.NET CORE 8.0 RUNTIME)                               │
+│ TẦNG ỨNG DỤNG (ASP.NET CORE 10.0 RUNTIME)                               │
 │ • Seat Engine: SignalR SeatHub + 5-min TTL Checkout Lock + Seat Rules  │
 │ • Dynamic Pricing: TheaterTier × RoomFormat × Timeslot × SeatType      │
 │ • Async Workers: PendingBookingCleanupService & TicketEmailQueueService│
@@ -100,9 +100,9 @@ Hệ thống tập trung giải quyết trọn vẹn các bài toán nghiệp v�
 
 | Phân tầng | Công nghệ / Thư viện lựa chọn | Mục đích sử dụng |
 | :--- | :--- | :--- |
-| **Backend Core** | C# 12, .NET 8.0 SDK (ASP.NET Core MVC & Web API) | Kiến trúc Modular Monolith, Rate Limiting, Background Workers |
+| **Backend Core** | C# 14, .NET 10.0 SDK (ASP.NET Core MVC & Web API) | Kiến trúc Modular Monolith, Rate Limiting, Background Workers |
 | **Realtime Sync** | ASP.NET Core SignalR (`/hubs/seats`) | Cập nhật trạng thái ghế giữ/đặt/trống tức thời đa thiết bị |
-| **Cơ sở dữ liệu** | PostgreSQL 16 (Alpine Container), EF Core 8, Npgsql | Lưu trữ giao dịch ACID, ValueConverter mã hoá PII |
+| **Cơ sở dữ liệu** | PostgreSQL 16 (Alpine Container), EF Core 10, Npgsql | Lưu trữ giao dịch ACID, ValueConverter mã hoá PII |
 | **Bảo mật & Mã hoá** | AES-256-GCM, HMAC-SHA256, HMAC-SHA512, BCrypt | Bảo vệ PII, ký vé QR, xác thực chữ ký VNPAY & mật khẩu |
 | **Thanh toán Điện tử** | VNPAY Payment Gateway | Thanh toán trực tuyến QR / ATM / Thẻ quốc tế, đồng bộ TTL 5 phút |
 | **Trí tuệ Nhân tạo (AI)**| Google Gemini API (`gemma-4-31b-it`) | Trợ lý ảo Gemma 4 31B tư vấn phim, lịch chiếu và vé của khách |
@@ -143,7 +143,7 @@ Cinema_Management/
 ## 🚀 Hướng Dẫn Cài Đặt & Chạy Cục Bộ (Local Quickstart)
 
 ### 1. Yêu cầu tiên quyết
-- [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [PostgreSQL 16](https://www.postgresql.org/download/) hoặc Docker Engine
 
 ### 2. Các bước khởi chạy
@@ -167,12 +167,14 @@ dotnet run --project CINEMA_MANAGEMENT.csproj
 ```
 Ứng dụng sẽ tự động áp dụng DDL khởi tạo schema PostgreSQL và chạy tại `https://localhost:7001` (hoặc `http://localhost:5000`).
 
+Khi tạo DB mới, đặt `ADMIN_INITIAL_PASSWORD` riêng trước lần khởi động đầu tiên. Production bắt buộc có `PII_MASTER_KEY` và `QR_HMAC_SECRET` hợp lệ. Bảo toàn khóa khi nâng cấp. Xem [kiểm thử tích hợp, CI/CD và quay lui](docs/SECURITY_PLAN.md).
+
 ### 3. Sao lưu và lưu trữ ảnh phim
 
 - Máy quản trị giữ khóa riêng của `age`. VPS chỉ cần khóa công khai trong `/etc/cinemahub/backup-recipient`. Cất thêm một bản khóa riêng ở nơi an toàn, tách khỏi kho backup.
 - Trên VPS, chạy `bash scripts/backup-cinemahub.sh --local-only` để lưu PostgreSQL, ảnh, khóa giải mã dữ liệu và khóa vé vào `/var/backups/cinemahub`. Thư mục tạm dùng RAM tại `/dev/shm` nên cần đủ chỗ cho dữ liệu trước khi mã hóa.
 - Để gửi lên Drive, đặt cấu hình rclone với remote `cinemahub` và quyền `drive.file` tại `/etc/cinemahub/gdrive.conf` (quyền `600`). Chạy `bash scripts/backup-cinemahub.sh`. Tệp được kiểm tra checksum trong `CinemaHub/Backups`. Kiểm tra cảnh báo `missing-images.txt` nếu nguồn thiếu ảnh.
-- CI/CD sao lưu trước mỗi lần triển khai khi VPS đã có khóa công khai. Khi đã kết nối Drive, lỗi tải backup sẽ dừng triển khai. Chỉ các bản cục bộ cũ hơn 14 ngày mới được dọn sau khi lưu thành công và không thiếu ảnh.
+- CI/CD yêu cầu khóa công khai để sao lưu và kiểm chứng phục hồi trước mỗi lần cập nhật VPS. Khi đã kết nối Drive, lỗi tải backup sẽ dừng triển khai. Chỉ các bản cục bộ cũ hơn 14 ngày mới được dọn sau khi lưu thành công và không thiếu ảnh.
 - Thử phục hồi từ máy quản trị bằng Bash hoặc PowerShell 7.4+ để giữ nguyên luồng nhị phân. Lệnh dưới đây dùng PostgreSQL tạm tách mạng và tự dọn sau khi kiểm tra.
 
 ```bash

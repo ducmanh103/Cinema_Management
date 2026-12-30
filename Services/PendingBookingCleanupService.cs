@@ -50,22 +50,20 @@ namespace CinemaManagement.Services
             }
         }
 
-        private async Task CleanupExpiredPendingBookingsAsync()
+        public async Task CleanupExpiredPendingBookingsAsync()
         {
             using var scope = _serviceProvider.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<CinemaDbContext>();
+            await using var transaction = await context.Database.BeginTransactionAsync();
 
             var nowVn = VietnamTime.Now;
             var fallbackCutoff = nowVn.Subtract(_pendingTimeout);
             var releasedByShowtime = new Dictionary<int, HashSet<int>>();
 
             // 1. Dọn các BookingOrder Pending đã quá hạn HeldUntil (5 phút)
-            var expiredOrders = await context.BookingOrders
-                .Include(o => o.Tickets)
-                .Include(o => o.Payment)
+            var expiredOrders = await TicketService.LockPendingOrdersAsync(context, context.BookingOrders
                 .Where(o => o.Status == StatusConstants.Order.Pending
-                         && (o.HeldUntil != null ? o.HeldUntil <= nowVn : o.CreatedAt <= fallbackCutoff))
-                .ToListAsync();
+                         && (o.HeldUntil != null ? o.HeldUntil <= nowVn : o.CreatedAt <= fallbackCutoff)));
 
             foreach (var order in expiredOrders)
             {
@@ -107,7 +105,7 @@ namespace CinemaManagement.Services
 
             // 3. Dọn các Ticket Pending mồ côi nếu còn sót
             var orphanPendingTickets = await context.Tickets
-                .Where(t => t.Status == StatusConstants.Ticket.Pending
+                .Where(t => t.BookingOrderId == null && t.Status == StatusConstants.Ticket.Pending
                          && (t.HeldUntil != null ? t.HeldUntil <= nowVn : t.BookingTime <= fallbackCutoff))
                 .ToListAsync();
 
@@ -122,6 +120,7 @@ namespace CinemaManagement.Services
             if (totalChanges == 0) return;
 
             await context.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             foreach (var kv in releasedByShowtime)
             {

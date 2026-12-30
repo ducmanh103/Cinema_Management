@@ -174,21 +174,6 @@ namespace CinemaManagement.Controllers
                 return View("PaymentFail", response);
             }
 
-            var paymentMeta = await _context.Payments
-                .AsNoTracking()
-                .Where(p => p.PaymentId == paymentId)
-                .Select(p => new
-                {
-                    ShowtimeId = p.BookingOrder != null
-                        ? p.BookingOrder.ShowtimeId
-                        : (p.Ticket != null ? p.Ticket.ShowtimeId : 0),
-                    BookingCode = p.BookingOrder != null ? p.BookingOrder.BookingCode : null
-                })
-                .FirstOrDefaultAsync();
-
-            ViewBag.ShowtimeId = paymentMeta?.ShowtimeId ?? 0;
-            ViewBag.BookingCode = paymentMeta?.BookingCode;
-
             if (!response.IsValidSignature)
             {
                 _securityAlert.EnqueueAlert(new SecurityAlert(
@@ -205,10 +190,31 @@ namespace CinemaManagement.Controllers
             }
 
             bool isSuccess = response.Success && response.VnPayResponseCode == "00";
+            if (isSuccess && Request.Query["vnp_TransactionStatus"] != "00")
+            {
+                TempData["Error"] = "Trạng thái giao dịch VNPay không hợp lệ.";
+                return View("PaymentFail", response);
+            }
+
+            var paymentMeta = await _context.Payments
+                .AsNoTracking()
+                .Where(p => p.PaymentId == paymentId)
+                .Select(p => new
+                {
+                    ShowtimeId = p.BookingOrder != null
+                        ? p.BookingOrder.ShowtimeId
+                        : (p.Ticket != null ? p.Ticket.ShowtimeId : 0),
+                    BookingCode = p.BookingOrder != null ? p.BookingOrder.BookingCode : null
+                })
+                .FirstOrDefaultAsync();
+
+            ViewBag.ShowtimeId = paymentMeta?.ShowtimeId ?? 0;
+            ViewBag.BookingCode = paymentMeta?.BookingCode;
+
             var (handled, errorReason) = await _ticketService.ConfirmPaymentAsync(
                 paymentId, response.TransactionId, isSuccess, response.Amount);
 
-            if (errorReason != null && errorReason.Contains("không khớp"))
+            if (errorReason?.StartsWith(TicketService.AmountMismatch, StringComparison.Ordinal) == true)
             {
                 _securityAlert.EnqueueAlert(new SecurityAlert(
                     SecurityAlertLevel.High,
@@ -261,10 +267,16 @@ namespace CinemaManagement.Controllers
                 return Json(new { RspCode = "01", Message = "Order not found" });
 
             bool isSuccess = response.Success && response.VnPayResponseCode == "00";
+            if (isSuccess && Request.Query["vnp_TransactionStatus"] != "00")
+                return Json(new { RspCode = "99", Message = "Invalid transaction status" });
+
             var (_, errorReason) = await _ticketService.ConfirmPaymentAsync(
                 paymentId, response.TransactionId, isSuccess, response.Amount);
 
-            if (errorReason != null && errorReason.Contains("không khớp"))
+            if (errorReason is TicketService.PaymentNotFound or TicketService.InvalidTransaction)
+                return Json(new { RspCode = "01", Message = "Order not found" });
+
+            if (errorReason?.StartsWith(TicketService.AmountMismatch, StringComparison.Ordinal) == true)
                 return Json(new { RspCode = "04", Message = "Invalid amount" });
 
             return Json(new { RspCode = "00", Message = "Confirm Success" });

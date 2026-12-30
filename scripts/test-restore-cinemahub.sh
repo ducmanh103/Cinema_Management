@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Nhận luồng tar đã giải mã qua SSH. Chỉ phục hồi vào PostgreSQL tạm, tách mạng.
 set -euo pipefail
+script_dir=$(cd "$(dirname "$0")" && pwd)
 umask 077
 work=$(mktemp -d /dev/shm/cinemahub-restore.XXXXXXXX)
 db=
@@ -23,6 +24,11 @@ for i in {1..60}; do
   sleep 1
 done
 docker exec -i "$db" pg_restore -U postgres -d postgres --exit-on-error --no-owner --no-acl < database.dump
+if [[ -s expected-totals ]]; then
+  docker exec -i "$db" psql -XAtq -U postgres -v ON_ERROR_STOP=1 < "$script_dir/backup-totals.sql" > actual-totals
+  cmp -s expected-totals actual-totals || { echo "Orders, tickets or payments changed during backup. Retry before deployment." >&2; exit 1; }
+  echo "Orders, tickets and completed payments verified"
+fi
 docker exec -i "$db" psql -XAtq -U postgres -v ON_ERROR_STOP=1 <<'SQL'
 SELECT 'Tables: ' || count(*) FROM pg_tables WHERE schemaname = 'public';
 SELECT 'Movies: ' || count(*) FROM "Movies";
