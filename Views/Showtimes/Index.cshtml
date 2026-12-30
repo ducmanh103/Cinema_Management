@@ -67,7 +67,7 @@
             var m = film.First();
             <article class="guide-film">
                 <a class="guide-poster" asp-controller="Movies" asp-action="Details" asp-route-id="@m.MovieId">
-                    <img src="@m.MoviePosterUrl" alt="@m.MovieTitle" loading="lazy" />
+                    <img src="@MovieDisplayHelper.Artwork(m.MoviePosterUrl)" alt="@m.MovieTitle" loading="lazy" />
                 </a>
                 <div class="guide-meta">
                     <span>@m.MovieAgeRating &nbsp; · &nbsp; @m.MovieDuration phút</span>

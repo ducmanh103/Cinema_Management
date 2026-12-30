@@ -1,0 +1,40 @@
+@model MovieDto
+@{
+    var trailer = MovieDisplayHelper.NormalizeYouTubeEmbedUrl(Model.TrailerUrl);
+    bool bookable = Model.HasShowtimes;
+}
+<article class="film-card" data-film="@Model.MovieId" data-status="@Model.Status" data-genres="@string.Join("|", Model.Genres)" data-title="@Model.Title">
+    <div class="film-art">
+        <a asp-controller="Movies" asp-action="Details" asp-route-id="@Model.MovieId" aria-label="Thông tin phim @Model.Title">
+            <img src="@MovieDisplayHelper.Artwork(Model.PosterUrl)" alt="@Model.Title" width="400" height="600" loading="lazy" />
+        </a>
+        <span class="film-age">@Model.AgeRating</span>
+        <button type="button" class="save-film" data-save="@Model.MovieId" aria-pressed="false" aria-label="Yêu thích @Model.Title">
+            <i class="bi bi-heart" aria-hidden="true"></i>
+        </button>
+        @if (Model.AverageRating is double score)
+        {
+            <span class="film-score"><i class="bi bi-star-fill"></i> @score.ToString("0.0")/5</span>
+        }
+    </div>
+    <h3><a asp-controller="Movies" asp-action="Details" asp-route-id="@Model.MovieId" title="@Model.Title">@Model.Title</a></h3>
+    <p>@Model.Duration phút @if (Model.Status == "Coming Soon" && Model.ReleaseDate.HasValue)
+        { <span>· @Model.ReleaseDate.Value.ToString("dd/MM")</span> }
+        else if (Model.Genres.Count > 0) { <span>· @Model.Genres[0]</span> }
+    </p>
+    <div class="film-actions">
+        @if (bookable)
+        {
+            <a class="buy-action" asp-controller="Showtimes" asp-action="Index" asp-route-movieId="@Model.MovieId" aria-label="Mua vé @Model.Title">Mua vé</a>
+        }
+        else
+        {
+            <a class="outline-action" asp-controller="Movies" asp-action="Details" asp-route-id="@Model.MovieId">Chi tiết</a>
+        }
+        @if (trailer.StartsWith("https://www.youtube.com/embed/", StringComparison.OrdinalIgnoreCase))
+        {
+            <button class="outline-action" type="button" data-video="@trailer" data-film-title="@Model.Title"
+                    aria-label="Xem trailer @Model.Title" title="Trailer"><i class="bi bi-play-fill"></i></button>
+        }
+    </div>
+</article>

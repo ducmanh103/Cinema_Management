@@ -22,6 +22,7 @@ namespace CinemaManagement.Models.ViewModels
         public List<string> Genres { get; set; } = new();
         public bool HasShowtimes { get; set; }
         public int BookedTicketCount { get; set; }
+        public double? AverageRating { get; set; }
         public bool IsHot => BookedTicketCount >= 5;
     }
 

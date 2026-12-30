@@ -18,9 +18,6 @@ document.addEventListener("DOMContentLoaded", function () {
     // Khởi tạo Chatbot
     initChatbot();
 
-    // 1. Quản lý Tooltip chào mừng tự động hiển thị sau 2.5 giây
-    createAndShowTooltip();
-
     // Sự kiện mở/đóng khung chat
     if (triggerBtn) triggerBtn.addEventListener("click", toggleChatPanel);
     if (closeBtn) closeBtn.addEventListener("click", closeChatPanel);
@@ -109,36 +106,6 @@ document.addEventListener("DOMContentLoaded", function () {
         addMessageToChat("bot", welcomeText, false);
     }
 
-    // Tạo và quản lý Tooltip
-    function createAndShowTooltip() {
-        // Tạo tooltip element
-        const tooltip = document.createElement("div");
-        tooltip.className = "chatbot-tooltip";
-        tooltip.innerHTML = "Chat với CinemaHub (Hỗ trợ 24/7)";
-        document.body.appendChild(tooltip);
-
-        // Hiển thị sau 2.5s nếu chưa mở chatbot lần nào
-        const tooltipTimeout = setTimeout(() => {
-            if (!panel.classList.contains("active") && !sessionStorage.getItem("cinema_chatbot_opened")) {
-                tooltip.classList.add("show");
-            }
-        }, 2500);
-
-        // Tự động ẩn tooltip sau 8s tiếp theo
-        setTimeout(() => {
-            tooltip.classList.remove("show");
-            setTimeout(() => tooltip.remove(), 400);
-        }, 10500);
-
-        // Lưu vết click mở panel để xóa tooltip vĩnh viễn
-        triggerBtn.addEventListener("click", function() {
-            sessionStorage.setItem("cinema_chatbot_opened", "true");
-            tooltip.classList.remove("show");
-            tooltip.remove();
-            clearTimeout(tooltipTimeout);
-        }, { once: true });
-    }
-
     // Toggle đóng mở khung chat
     function openChatPanel(prefillOrSendPrompt) {
         if (!panel) return;
@@ -147,6 +114,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (triggerBtn) {
             triggerBtn.innerHTML = '<i class="bi bi-x-lg"></i><span>Đóng chat</span>';
             triggerBtn.classList.add("active");
+            triggerBtn.setAttribute("aria-label", "Đóng hỗ trợ");
         }
         if (mobileDockChatBtn) mobileDockChatBtn.classList.add("active");
         setTimeout(() => {
@@ -166,6 +134,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (triggerBtn) {
             triggerBtn.innerHTML = '<span class="chatbot-trigger-dot"></span><i class="bi bi-chat-dots-fill"></i><span>Hỗ trợ đặt vé</span>';
             triggerBtn.classList.remove("active");
+            triggerBtn.setAttribute("aria-label", "Mở hỗ trợ");
         }
         if (mobileDockChatBtn) mobileDockChatBtn.classList.remove("active");
     }

@@ -1,11 +1,21 @@
 namespace CinemaManagement.Helpers
 {
     /// <summary>
-    /// Helper tạo dữ liệu hiển thị "giả" (mock) cho phim khi chưa có trường tương ứng trong database.
-    /// TODO: Thêm trường AgeRating, Format vào model Movie thay vì dùng fake data.
+    /// Presentation helpers for public movie pages.
     /// </summary>
     public static class MovieDisplayHelper
     {
+        // The original seed used No Way Home artwork for Across the Spider-Verse.
+        // Match only the known files (including Cloudinary copies), never a later admin upload.
+        public static string? Artwork(string? url, bool banner = false)
+        {
+            if (url is "/img/movies/spiderman.jpg" or "/img/movies/spiderman-banner.jpg"
+                || url?.Contains("/cinemahub/movies/0d81428431ed4bd44bdade4b79b3860cde0fd8b8f6f706778e095835b076eef0.", StringComparison.OrdinalIgnoreCase) == true
+                || url?.Contains("/cinemahub/movies/ee217e5aef572107a31c6698a041086eaa9a95c6caa298fb2e91afb38a5405ff.", StringComparison.OrdinalIgnoreCase) == true)
+                return banner ? "/img/movies/across-spiderverse-banner.jpg" : "/img/movies/across-spiderverse.jpg";
+            return url;
+        }
+
         /// <summary>
         /// Lấy CSS class cho badge phân loại tuổi từ giá trị AgeRating thật trong DB (hoặc fallback từ tên phim).
         /// </summary>

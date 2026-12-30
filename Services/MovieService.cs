@@ -41,7 +41,8 @@ namespace CinemaManagement.Services
                     AgeRating = m.AgeRating,
                     Status = m.Status,
                     Genres = m.MovieGenres.Select(mg => mg.Genre != null ? mg.Genre.GenreName : "").ToList(),
-                    HasShowtimes = m.Showtimes.Any(s => s.StartTime >= now),
+                    HasShowtimes = m.Showtimes.Any(s => s.Room.IsActive && s.Room.Theater.IsActive && s.StartTime > now),
+                    AverageRating = m.Reviews.Where(r => !r.IsHidden).Average(r => (double?)r.Rating),
                     BookedTicketCount = m.Showtimes.SelectMany(s => s.Tickets).Count(t => t.Status == "Booked")
                 })
                 .ToListAsync();
