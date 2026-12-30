@@ -1,0 +1,7 @@
+@model ShowtimeDto
+<a class="session" asp-controller="Booking" asp-action="SelectSeat" asp-route-id="@Model.ShowtimeId"
+   aria-label="@Model.MovieTitle, @Model.TheaterName, @Model.RoomName, @Model.StartTime.ToString("HH:mm dd/MM"), @StatusConstants.RoomType.GetDisplayName(Model.RoomType), @Model.Price.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) ₫">
+    <strong>@Model.StartTime.ToString("HH:mm")</strong>
+    <span>@StatusConstants.RoomType.GetDisplayName(Model.RoomType)</span>
+    <span>@Model.Price.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) ₫</span>
+</a>

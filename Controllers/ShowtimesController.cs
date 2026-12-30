@@ -1,85 +1,44 @@
 using CinemaManagement.Data;
+using CinemaManagement.Helpers;
 using CinemaManagement.Models.ViewModels;
 using CinemaManagement.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace CinemaManagement.Controllers
+namespace CinemaManagement.Controllers;
+
+public class ShowtimesController(IShowtimeService showtimes, CinemaDbContext db) : Controller
 {
-    public class ShowtimesController : Controller
+    public async Task<IActionResult> Index(int? movieId, int? theaterId, DateTime? date)
     {
-        private readonly IShowtimeService _showtimeService;
-        private readonly CinemaDbContext _context;
+        var today = VietnamTime.Today;
+        var selected = date?.Date ?? today;
+        if (!ModelState.IsValid || selected < today || selected > today.AddDays(13))
+            selected = today;
 
-        public ShowtimesController(IShowtimeService showtimeService, CinemaDbContext context)
+        var theaters = await db.Theaters.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.City).ThenBy(t => t.TheaterName)
+            .Select(t => new CinemaOption(t.TheaterId, t.TheaterName, t.City ?? "")).ToListAsync();
+        if (theaterId.HasValue && !theaters.Any(t => t.Id == theaterId)) return NotFound();
+        string? title = null;
+        if (movieId.HasValue)
         {
-            _showtimeService = showtimeService;
-            _context = context;
+            title = await db.Movies.Where(m => m.MovieId == movieId).Select(m => m.Title).FirstOrDefaultAsync();
+            if (title == null) return NotFound();
         }
 
-        // GET: /Showtimes?movieId=5  HOẶC  /Showtimes?date=2026-05-21&theaterId=2
-        public async Task<IActionResult> Index(int? movieId, int? theaterId, DateTime? date)
+        var shows = await showtimes.GetBookableAsync(selected, selected.AddDays(1), movieId, theaterId);
+        ShowtimeDto? next = null;
+        if (shows.Count == 0)
         {
-            // Tải danh sách rạp cho dropdown
-            var theaters = await _context.Theaters
-                .AsNoTracking()
-                .OrderBy(t => t.TheaterName)
-                .Select(t => new { t.TheaterId, t.TheaterName })
-                .ToListAsync();
-
-            ViewBag.Theaters = theaters;
-
-            // Nếu filter theo phim (từ trang Movies)
-            if (movieId.HasValue)
+            next = (await showtimes.GetBookableAsync(selected.AddDays(1), today.AddDays(14), movieId, theaterId, 1)).FirstOrDefault();
+            // Only advance an implicit date. Respect dates selected in the calendar.
+            if (date == null && next != null)
             {
-                var selectedDate2     = date?.Date ?? CinemaManagement.Helpers.VietnamTime.Today;
-                var selectedTheaterId2 = theaterId;
-
-                var showtimes = await _showtimeService.GetShowtimesByMovieAndFiltersAsync(
-                    movieId.Value, selectedDate2, selectedTheaterId2);
-
-                // Lấy tên phim (từ kết quả hoặc DB)
-                string movieTitle = showtimes.Any()
-                    ? showtimes.First().MovieTitle
-                    : (await _context.Movies.AsNoTracking()
-                          .Where(m => m.MovieId == movieId.Value)
-                          .Select(m => m.Title)
-                          .FirstOrDefaultAsync() ?? $"Phim #{movieId}");
-
-                ViewBag.MovieTitle        = movieTitle;
-                ViewBag.MovieId           = movieId.Value;
-                ViewBag.SelectedDate      = selectedDate2;
-                ViewBag.SelectedTheaterId = selectedTheaterId2;
-
-                // Cung cấp dữ liệu phim chi tiết cho View
-                ViewBag.ActiveMovie = await _context.Movies
-                    .AsNoTracking()
-                    .Include(m => m.MovieGenres).ThenInclude(mg => mg.Genre)
-                    .FirstOrDefaultAsync(m => m.MovieId == movieId.Value);
-
-                return View(showtimes);
+                selected = next.StartTime.Date;
+                shows = await showtimes.GetBookableAsync(selected, selected.AddDays(1), movieId, theaterId);
+                next = null;
             }
-
-            // Chế độ lịch chiếu theo ngày + rạp
-            var selectedDate     = date?.Date ?? CinemaManagement.Helpers.VietnamTime.Today;
-            var selectedTheaterId = theaterId;
-
-            ViewBag.SelectedDate      = selectedDate;
-            ViewBag.SelectedTheaterId = selectedTheaterId;
-            ViewBag.MovieTitle        = null;
-            ViewBag.MovieId           = null;
-
-            var result = await _showtimeService.GetShowtimesByDateAndTheaterAsync(selectedDate, selectedTheaterId);
-
-            // Cung cấp dữ liệu phim cho View (tránh inject DbContext trong View)
-            var distinctTitles = result.Select(s => s.MovieTitle).Distinct().ToList();
-            ViewBag.MovieInfoDict = await _context.Movies
-                .AsNoTracking()
-                .Include(m => m.MovieGenres).ThenInclude(mg => mg.Genre)
-                .Where(m => distinctTitles.Contains(m.Title))
-                .ToDictionaryAsync(m => m.Title, m => m);
-
-            return View(result);
         }
+        return View(new ScheduleViewModel(selected, today, movieId, title, theaterId, theaters, shows, next));
     }
 }

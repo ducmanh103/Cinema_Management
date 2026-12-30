@@ -43,6 +43,21 @@ namespace CinemaManagement.Services
             });
         }
 
+        public async Task<List<ShowtimeDto>> GetBookableAsync(DateTime from, DateTime until, int? movieId = null, int? theaterId = null, int? limit = null)
+        {
+            var now = VietnamTime.Now;
+            var start = from > now ? from : now;
+            var shows = _context.Showtimes.AsNoTracking()
+                .Where(s => s.Room.IsActive && s.Room.Theater.IsActive && s.StartTime >= start && s.StartTime < until);
+            if (movieId.HasValue) shows = shows.Where(s => s.MovieId == movieId.Value);
+            if (theaterId.HasValue) shows = shows.Where(s => s.Room.TheaterId == theaterId.Value);
+
+            var available = ProjectShowtimes(shows, now)
+                .Where(s => s.AvailableSeats > 0)
+                .OrderBy(s => s.StartTime).ThenBy(s => s.ShowtimeId);
+            return await (limit.HasValue ? available.Take(limit.Value) : available).ToListAsync();
+        }
+
         public async Task<List<ShowtimeDto>> GetShowtimesByMovieAsync(int movieId)
         {
             var now = VietnamTime.Now;

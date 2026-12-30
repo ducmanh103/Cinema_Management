@@ -1,0 +1,39 @@
+.show-guide{width:min(1180px,92%);margin:clamp(24px,4vw,60px) auto 64px;color:#f8f5f2}
+.guide-top,.cinema-picker,.day-strip,.session-list{display:flex;align-items:center;gap:10px}
+.guide-top{justify-content:space-between;flex-wrap:wrap}
+.guide-top h1{margin:0;font-size:clamp(26px,3vw,44px);letter-spacing:-.035em}
+.guide-back,.guide-back:hover{display:inline-block;margin-bottom:8px;color:#d8d3d1}
+.cinema-picker{max-width:100%}
+.cinema-picker select,.cinema-picker button,.day-strip a,.session{border:1px solid #404046;border-radius:9px;background:#1d1d22;color:#fff}
+.cinema-picker select,.cinema-picker button{padding:10px 14px;min-width:0;min-height:46px}
+.cinema-picker button,.day-strip a[aria-current]{background:#c82432;border-color:#c82432;font-weight:700;flex:none}
+.day-strip{position:relative;overflow-x:auto;margin:20px 0 12px;padding:4px 2px 10px;scrollbar-width:thin;scrollbar-color:#494950 transparent}
+.day-strip a{flex:1 0 74px;text-align:center;padding:8px 4px;text-decoration:none}
+.day-strip span,.session span{display:block;font-size:12px;color:#c9c7cf}
+.day-strip a[aria-current] span{color:white}
+.guide-note,.guide-meta span{font-size:14px;color:#bdbdc6}
+.guide-film{display:grid;grid-template-columns:154px minmax(0,1fr);grid-template-rows:auto 1fr;gap:15px 26px;padding:26px 0;border-top:1px solid #36363c}
+.guide-poster{grid-row:span 2}
+.guide-poster img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:#27272b}
+.guide-meta h2,.guide-empty h2{margin:5px 0;font-size:clamp(20px,2vw,28px);line-height:1.25}
+.guide-meta a{color:inherit;text-decoration:none}
+.cinema-times section+section{margin-top:20px}
+.cinema-times h3{font-size:15px;margin-bottom:10px}
+.cinema-times i{color:#ff7e76}
+.session-list{flex-wrap:wrap}
+.session{display:grid;align-content:center;gap:2px;text-decoration:none;text-align:center;min-height:78px;min-width:114px;padding:8px 10px;transition:background .18s,border-color .18s}
+.session strong{font-variant-numeric:tabular-nums;font-size:18px}
+.session:hover,.session:focus-visible,.day-strip a:not([aria-current]):hover{background:#392226;border-color:#ee6565;color:white}
+.guide-empty{margin:32px 0;padding:35px 15px;text-align:center;background:#1c1c20;border-radius:12px}
+.guide-empty a{display:inline-block;margin-top:16px;color:#ff918b;font-weight:700}
+@media(max-width:720px){
+    .cinema-picker{width:100%}
+    .cinema-picker select{flex:1}
+    .day-strip{gap:6px;margin-top:12px}
+    .day-strip a{flex-basis:68px}
+    .guide-film{grid-template-columns:64px minmax(0,1fr);padding:16px 0;gap:14px;align-items:center}
+    .guide-poster{grid-row:auto}
+    .cinema-times{grid-column:1/-1}
+    .session-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(104px,100%),1fr));gap:7px}
+    .session{min-width:0;padding:7px 3px}
+}

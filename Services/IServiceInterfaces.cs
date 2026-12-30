@@ -14,6 +14,7 @@ namespace CinemaManagement.Services
 
     public interface IShowtimeService
     {
+        Task<List<ShowtimeDto>> GetBookableAsync(DateTime from, DateTime until, int? movieId = null, int? theaterId = null, int? limit = null);
         Task<List<ShowtimeDto>> GetShowtimesByMovieAsync(int movieId);
         Task<List<ShowtimeDto>> GetShowtimesByMovieAndFiltersAsync(int movieId, DateTime? date, int? theaterId);
         Task<List<ShowtimeDto>> GetShowtimesByDateAsync(DateTime date);
