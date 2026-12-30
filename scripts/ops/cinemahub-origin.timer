@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule CinemaHub origin TLS certificate renewal
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 Asia/Ho_Chi_Minh
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

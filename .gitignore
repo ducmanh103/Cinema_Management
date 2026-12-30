@@ -42,6 +42,8 @@ OBJ/
 _ReSharper*/
 *.[Re]sharper
 *.DotSettings.user
+__pycache__/
+*.py[cod]
 
 # App Settings Secrets
 appsettings.json

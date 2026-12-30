@@ -1,0 +1,14 @@
+[Unit]
+Description=CinemaHub daily encrypted Drive backup with isolated restore
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+StateDirectory=cinemahub-ops
+StateDirectoryMode=0700
+TimeoutStartSec=60min
+ExecStart=/bin/bash /usr/local/lib/cinemahub-ops/daily-backup.sh

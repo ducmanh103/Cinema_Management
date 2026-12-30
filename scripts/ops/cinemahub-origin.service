@@ -1,0 +1,15 @@
+[Unit]
+Description=CinemaHub origin TLS certificate renewal
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/cinemahub
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+StateDirectory=cinemahub-ops
+StateDirectoryMode=0700
+TimeoutStartSec=15min
+ExecStart=/bin/bash /usr/local/lib/cinemahub-ops/renew-origin.sh

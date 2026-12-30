@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule CinemaHub availability and resource monitoring
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=1min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
