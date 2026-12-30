@@ -1134,7 +1134,7 @@
         <!-- Showtime Movie Header -->
         <div class="lt-hero-bar">
             <div class="lt-hero-movie">
-                <img src="@posterUrl" alt="@(showtime?.MovieTitle ?? "Poster")" class="lt-hero-poster" />
+                <img src="@MovieDisplayHelper.Artwork(posterUrl)" alt="@(showtime?.MovieTitle ?? "Poster")" class="lt-hero-poster" />
                 <div class="lt-hero-meta">
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                         <h1 class="lt-hero-title text-truncate">@(showtime?.MovieTitle ?? "Chọn Ghế Phòng Chiếu")</h1>

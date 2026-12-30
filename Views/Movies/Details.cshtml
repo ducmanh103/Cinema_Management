@@ -1,247 +1,84 @@
-@model CinemaManagement.Models.Movie
-@using CinemaManagement.Helpers
+@model Movie
 @{
     ViewData["Title"] = Model.Title;
     ViewBag.FullWidth = true;
-
-    var genres = ViewBag.Genres as IEnumerable<string> ?? Enumerable.Empty<string>();
-    var ageClass = MovieDisplayHelper.GetAgeBadgeClassByRating(Model.AgeRating, Model.Title);
-    var ageText = MovieDisplayHelper.GetAgeBadgeTextByRating(Model.AgeRating, Model.Title);
-    var ageDesc = MovieDisplayHelper.GetAgeBadgeDescByRating(Model.AgeRating, Model.Title);
-    var format = MovieDisplayHelper.GetMovieFormat(Model.Title);
-    int reviewCount = ViewBag.ReviewCount ?? 0;
-    double avgRating = ViewBag.AverageRating ?? 0.0;
-    var reviews = ViewBag.Reviews as List<CinemaManagement.Models.MovieReview> ?? new();
+    var genres = ViewBag.Genres as IEnumerable<string> ?? [];
+    var sessions = ViewBag.Sessions as List<ShowtimeDto> ?? [];
+    var reviews = ViewBag.Reviews as List<MovieReview> ?? [];
+    var myReview = ViewBag.MyReview as MovieReview;
     bool canReview = ViewBag.CanReview ?? false;
-    var myReview = ViewBag.MyReview as CinemaManagement.Models.MovieReview;
-    var rating = reviewCount > 0 ? avgRating.ToString("0.0") : MovieDisplayHelper.GetMovieRating(Model.MovieId).ToString("0.0");
-    var trailerUrl = MovieDisplayHelper.GetTrailerEmbedUrl(Model.Title, Model.TrailerUrl);
-    var poster = string.IsNullOrWhiteSpace(Model.PosterUrl)
-        ? "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800"
-        : Model.PosterUrl;
+    int reviewCount = reviews.Count;
+    double avgRating = ViewBag.AverageRating ?? 0.0;
+    var trailer = MovieDisplayHelper.NormalizeYouTubeEmbedUrl(Model.TrailerUrl);
+    var allShows = Url.Action("Index", "Showtimes", new { movieId = Model.MovieId });
 }
-
-<style>
-    .md-stage {
-        position: relative;
-        padding: 56px 0 80px;
-        overflow: hidden;
-        background: #050711;
+@section Styles {
+    <link rel="stylesheet" href="~/css/sessions.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/film.css" asp-append-version="true" />
+}
+<section class="film-detail">
+    @if (!string.IsNullOrWhiteSpace(Model.BannerUrl))
+    {
+        <img src="@MovieDisplayHelper.Artwork(Model.BannerUrl, true)" alt="" class="film-backdrop" />
     }
-    .md-backdrop {
-        position: absolute;
-        inset: -8%;
-        background-image: url('@poster');
-        background-size: cover;
-        background-position: center 25%;
-        filter: blur(36px) saturate(1.4) brightness(0.28);
-        z-index: 0;
-    }
-    .md-vignette {
-        position: absolute;
-        inset: 0;
-        background:
-            radial-gradient(circle at 75% 25%, rgba(255, 46, 85, 0.2), transparent 50%),
-            linear-gradient(180deg, rgba(5, 7, 17, 0.45) 0%, #050711 92%);
-        z-index: 1;
-    }
-    .md-container {
-        position: relative;
-        z-index: 2;
-        max-width: 1340px;
-        margin: 0 auto;
-        padding: 0 24px;
-    }
-    .md-grid {
-        display: grid;
-        grid-template-columns: 360px 1fr;
-        gap: 48px;
-        align-items: start;
-    }
-    .md-poster-frame {
-        border-radius: 26px;
-        padding: 10px;
-        background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03));
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.75), 0 0 50px rgba(255, 46, 85, 0.15);
-        transform: translate3d(0, 0, 0);
-        transform-style: preserve-3d;
-        perspective: 1000px;
-        transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.45s ease;
-        will-change: transform;
-        -webkit-backface-visibility: hidden;
-        backface-visibility: hidden;
-    }
-    .md-poster-frame:hover {
-        transform: translate3d(0, -8px, 0) scale(1.02);
-        box-shadow: 0 35px 85px rgba(0, 0, 0, 0.85), 0 0 70px rgba(255, 46, 85, 0.28);
-    }
-    .md-poster-frame img {
-        width: 100%;
-        aspect-ratio: 2 / 3;
-        object-fit: cover;
-        border-radius: 18px;
-        display: block;
-        transform: translate3d(0, 0, 0);
-        -webkit-backface-visibility: hidden;
-        backface-visibility: hidden;
-        will-change: transform, filter;
-        transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1), filter 0.65s ease;
-    }
-    .md-poster-frame:hover img {
-        filter: brightness(1.04) contrast(1.02);
-    }
-    .md-spec-bento {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 14px;
-        margin: 28px 0;
-    }
-    .md-spec-card {
-        padding: 16px;
-        border-radius: 18px;
-        background: rgba(15, 22, 41, 0.72);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        backdrop-filter: blur(14px);
-    }
-    @@media (max-width: 991.98px) {
-        .md-grid { grid-template-columns: 1fr; gap: 32px; }
-        .md-poster-frame { max-width: 300px; margin: 0 auto; }
-        .md-spec-bento { grid-template-columns: repeat(2, 1fr); }
-    }
-    @@media (max-width: 575.98px) {
-        .md-stage { padding: 28px 0 48px; }
-        .md-container { padding: 0 14px; }
-        .md-poster-frame { max-width: 230px; }
-        .md-spec-bento { gap: 10px; margin: 18px 0; }
-        .md-spec-card { padding: 12px; }
-    }
-</style>
-
-<section class="md-stage">
-    <div class="md-backdrop"></div>
-    <div class="md-vignette"></div>
-
-    <div class="md-container">
-        <!-- Breadcrumb -->
-        <nav aria-label="breadcrumb" class="mb-4" data-animate="fade-up">
-            <ol class="breadcrumb mb-0" style="font-size:0.86rem;">
-                <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-white-50 text-decoration-none">Trang chủ</a></li>
-                <li class="breadcrumb-item"><a asp-controller="Movies" asp-action="Index" class="text-white-50 text-decoration-none">Kho phim</a></li>
-                <li class="breadcrumb-item active text-white fw-semibold" aria-current="page">@Model.Title</li>
-            </ol>
-        </nav>
-
-        <div class="md-grid">
-            <!-- Left: 3D Poster Frame -->
-            <div class="md-poster-frame cinema-tilt" data-animate="scale-in">
-                <img src="@poster"
-                     alt="@Model.Title"
-                     onerror="this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800'" />
-            </div>
-
-            <!-- Right: Blockbuster Microsite Info -->
-            <div data-animate="fade-up" data-delay="100">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    <span class="badge @ageClass px-3 py-2 rounded-pill fw-bold">@ageText</span>
-                    <span class="badge rounded-pill px-3 py-2 fw-bold" style="background:rgba(56,189,248,0.15);border:1px solid rgba(56,189,248,0.35);color:#38BDF8;">
-                        <i class="bi bi-badge-4k-fill me-1"></i>@format
-                    </span>
-                    <span class="badge rounded-pill px-3 py-2 fw-bold" style="background:rgba(245,185,66,0.15);border:1px solid rgba(245,185,66,0.35);color:#F5B942;">
-                        <i class="bi bi-star-fill me-1"></i>@rating / 10 IMDb
-                    </span>
-                </div>
-
-                <h1 class="text-white fw-bolder mb-3" style="font-family:'Space Grotesk',sans-serif;font-size:clamp(2.1rem,4vw,3.4rem);line-height:1.08;">
-                    @Model.Title
-                </h1>
-
-                @if (genres.Any())
+    <div class="cinema-wrap film-summary">
+        <img class="film-cover" src="@MovieDisplayHelper.Artwork(Model.PosterUrl)" alt="@Model.Title" fetchpriority="high" />
+        <div class="film-name">
+            <a asp-action="Index" class="guide-back">← Phim tại rạp</a>
+            <h1>@Model.Title</h1>
+            <div class="film-info">
+                <b>@Model.AgeRating</b> @Model.Duration phút
+                @if (Model.ReleaseDate.HasValue) { <span>· @Model.ReleaseDate.Value.ToString("dd/MM/yyyy")</span> }
+                @if (reviewCount > 0)
                 {
-                    <div class="d-flex flex-wrap gap-2 mb-4">
-                        @foreach (var g in genres)
-                        {
-                            <span class="px-3 py-1 rounded-pill text-white" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);font-size:0.82rem;font-weight:600;">
-                                @g
-                            </span>
-                        }
-                    </div>
+                    <a href="#verified-reviews">★ @avgRating.ToString("0.0")/5 (@reviewCount)</a>
                 }
-
-                <!-- Bento Technical Specs -->
-                <div class="md-spec-bento">
-                    <div class="md-spec-card">
-                        <div class="text-white-50 small mb-1"><i class="bi bi-clock-history text-info me-1"></i>Thời lượng</div>
-                        <div class="text-white fw-bold fs-5">@Model.Duration phút</div>
-                    </div>
-                    <div class="md-spec-card">
-                        <div class="text-white-50 small mb-1"><i class="bi bi-calendar2-check text-warning me-1"></i>Khởi chiếu</div>
-                        <div class="text-white fw-bold fs-5">@(Model.ReleaseDate?.ToString("dd/MM/yyyy") ?? "Đang cập nhật")</div>
-                    </div>
-                    <div class="md-spec-card">
-                        <div class="text-white-50 small mb-1"><i class="bi bi-soundwave text-danger me-1"></i>Âm thanh</div>
-                        <div class="text-white fw-bold fs-5">Dolby Atmos</div>
-                    </div>
-                    <div class="md-spec-card">
-                        <div class="text-white-50 small mb-1"><i class="bi bi-translate text-success me-1"></i>Phụ đề</div>
-                        <div class="text-white fw-bold fs-5">Vietsub / Lồng tiếng</div>
-                    </div>
-                </div>
-
-                <!-- Age restriction notice -->
-                <div class="p-3 rounded-4 mb-4 d-flex align-items-center gap-3"
-                     style="background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.25);">
-                    <i class="bi bi-shield-exclamation text-warning fs-4"></i>
-                    <div class="small text-white-50">
-                        <strong class="text-white">Phân loại độ tuổi (@ageText):</strong> @ageDesc
-                    </div>
-                </div>
-
-                <!-- Synopsis -->
-                <div class="p-4 rounded-4 mb-4" style="background:rgba(15,22,41,0.65);border:1px solid rgba(255,255,255,0.08);">
-                    <h5 class="text-white fw-bold mb-2 d-flex align-items-center gap-2">
-                        <i class="bi bi-journal-richtext text-danger"></i> Nội Dung Phim
-                    </h5>
-                    <p class="text-white-50 mb-0" style="line-height:1.75;font-size:0.98rem;">
-                        @(string.IsNullOrWhiteSpace(Model.Description)
-                            ? "Bộ phim mang đến hành trình điện ảnh mãn nhãn với kỹ xảo hình ảnh IMAX thế hệ mới và chiều sâu cảm xúc khó quên."
-                            : Model.Description)
-                    </p>
-                </div>
-
-                <!-- Action CTA Bar -->
-                <div class="d-flex flex-wrap gap-3">
-                    <a asp-controller="Showtimes" asp-action="Index" asp-route-movieId="@Model.MovieId"
-                       class="btn btn-lg rounded-4 px-4 py-3 fw-bold text-white d-inline-flex align-items-center gap-2 cinema-magnetic"
-                       style="background:linear-gradient(135deg,#FF2E55,#FF6B35);box-shadow:0 16px 36px rgba(255,46,85,0.4);">
-                        <i class="bi bi-ticket-perforated-fill"></i>
-                        <span>Chọn Suất Chiếu &amp; Đặt Vé</span>
-                        <i class="bi bi-arrow-right"></i>
-                    </a>
-
-                    <button type="button"
-                            class="btn btn-lg rounded-4 px-4 py-3 fw-bold text-white d-inline-flex align-items-center gap-2"
-                            style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.16);"
-                            data-bs-toggle="modal"
-                            data-bs-target="#detailTrailerModal">
-                        <i class="bi bi-play-circle-fill text-danger fs-5"></i>
-                        <span>Xem Trailer Chính Thức</span>
-                    </button>
-
-                    <a asp-controller="Movies" asp-action="Index"
-                       class="btn btn-lg rounded-4 px-4 py-3 fw-semibold text-white-50 d-inline-flex align-items-center gap-2"
-                       style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
-                        <i class="bi bi-grid"></i>
-                        <span>Kho Phim</span>
-                    </a>
-                </div>
             </div>
+            <p>@string.Join(" · ", genres)</p>
+        </div>
+        <div class="detail-actions">
+            @if (sessions.Any())
+            {
+                <a class="buy-action" href="#filmSessions"><i class="bi bi-ticket-perforated"></i> Chọn suất</a>
+            }
+            else
+            {
+                <a class="outline-action" asp-controller="Showtimes" asp-action="Index">Phim khác</a>
+            }
+            @if (trailer.StartsWith("https://www.youtube.com/embed/", StringComparison.OrdinalIgnoreCase))
+            {
+                <button class="outline-action" type="button" data-video="@trailer" data-film-title="@Model.Title"><i class="bi bi-play-circle"></i> Trailer</button>
+            }
+        </div>
+        <div class="film-copy">
+            <p>@Model.Description</p>
+            <small><i class="bi bi-info-circle"></i> @MovieDisplayHelper.GetAgeBadgeDescByRating(Model.AgeRating)</small>
         </div>
     </div>
 </section>
-
+<section class="cinema-wrap cinema-times film-sessions" id="filmSessions">
+    <div class="catalog-bar">
+        <h2>Lịch chiếu @(sessions.FirstOrDefault()?.StartTime.ToString("dd/MM"))</h2>
+        <a href="@allShows">Ngày khác →</a>
+    </div>
+    @if (!sessions.Any()) { <p>Chưa có suất còn vé trong 14 ngày tới.</p> }
+    @foreach (var cinema in sessions.GroupBy(s => s.TheaterId))
+    {
+        <section>
+            <h3><i class="bi bi-geo-alt"></i> @cinema.First().TheaterName</h3>
+            <div class="session-list">
+                @foreach (var show in cinema) { <partial name="_Session" model="show" /> }
+            </div>
+        </section>
+    }
+</section>
+@if (sessions.Any())
+{
+    <a class="mobile-purchase buy-action" hidden href="#filmSessions">Chọn suất · @sessions.First().StartTime.ToString("dd/MM")</a>
+}
+<partial name="_FilmTrailer" />
 <!-- Verified Movie Reviews -->
-<section id="verified-reviews" class="py-5" style="background:#070B16;border-top:1px solid rgba(255,255,255,0.08);">
+<section id="verified-reviews" class="py-5" style="background:#17171b;border-top:1px solid rgba(255,255,255,0.08);">
     <div class="container" style="max-width:1100px;">
         @if (TempData["Success"] != null)
         {
@@ -254,13 +91,13 @@
 
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
             <div>
-                <h3 class="text-white fw-bold mb-1" style="font-family:'Space Grotesk',sans-serif;">
-                    <i class="bi bi-star-fill text-warning me-2"></i>Đánh Giá Khán Giả Đã Mua Vé
+                <h3 class="text-white fw-bold mb-1" style="font-family:var(--font-display);">
+                    <i class="bi bi-star-fill text-warning me-2"></i>Đánh giá từ người mua vé
                 </h3>
                 <p class="text-white-50 small mb-0">Chỉ những tài khoản đã hoàn tất mua vé phim <strong>@Model.Title</strong> mới được phép viết đánh giá.</p>
             </div>
             <div class="px-4 py-2 rounded-4 text-end" style="background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.28);">
-                <div class="fw-bolder" style="color:#F5B942;font-size:1.5rem;font-family:'Space Grotesk',sans-serif;">@rating / 5.0</div>
+                <div class="fw-bolder" style="color:#F5B942;font-size:1.5rem;font-family:var(--font-display);">@(reviewCount == 0 ? "Chưa có điểm" : $"{avgRating:0.0}/5")</div>
                 <div class="text-white-50 small">@reviewCount đánh giá xác thực</div>
             </div>
         </div>
@@ -276,8 +113,8 @@
                     <input type="hidden" name="movieId" value="@Model.MovieId" />
                     <div class="row g-3">
                         <div class="col-md-4">
-                            <label class="form-label text-white-50 small fw-semibold">Chấm điểm (1 - 5 sao)</label>
-                            <select name="rating" class="form-select bg-dark text-white border-secondary">
+                            <label for="reviewRating" class="form-label text-white-50 small fw-semibold">Chấm điểm (1 - 5 sao)</label>
+                            <select id="reviewRating" name="rating" class="form-select bg-dark text-white border-secondary">
                                 @for (int s = 5; s >= 1; s--)
                                 {
                                     bool isSel = (myReview?.Rating ?? 5) == s;
@@ -286,8 +123,8 @@
                             </select>
                         </div>
                         <div class="col-md-8">
-                            <label class="form-label text-white-50 small fw-semibold">Cảm nhận của bạn</label>
-                            <textarea name="comment" rows="2" maxlength="1000" class="form-control bg-dark text-white border-secondary" placeholder="Chia sẻ trải nghiệm hình ảnh, âm thanh, nội dung phim...">@myReview?.Comment</textarea>
+                            <label for="reviewText" class="form-label text-white-50 small fw-semibold">Cảm nhận của bạn</label>
+                            <textarea id="reviewText" name="comment" rows="2" maxlength="1000" class="form-control bg-dark text-white border-secondary" placeholder="Chia sẻ trải nghiệm hình ảnh, âm thanh, nội dung phim...">@myReview?.Comment</textarea>
                         </div>
                     </div>
                     <div class="mt-3 text-end">
@@ -329,7 +166,7 @@
                 @foreach (var r in reviews)
                 {
                     var author = !string.IsNullOrWhiteSpace(r.User?.FullName) ? r.User!.FullName : (r.User?.Username ?? "Khán giả CinemaHub");
-                    <div class="p-3 p-sm-4 rounded-4" style="background:rgba(13,19,36,0.8);border:1px solid rgba(255,255,255,0.08);">
+                    <div class="p-3 p-sm-4 rounded-4" style="background:#222226;border:1px solid rgba(255,255,255,0.08);">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <strong class="text-white">@author</strong>
@@ -358,40 +195,6 @@
     </div>
 </section>
 
-<!-- Official Trailer Modal -->
-<div class="modal fade" id="detailTrailerModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-xl">
-        <div class="modal-content" style="background:#080c18;border:1px solid rgba(255,255,255,0.16);border-radius:24px;overflow:hidden;">
-            <div class="modal-header border-0 px-4 pt-3 pb-2">
-                <h5 class="modal-title text-white fw-bold"><i class="bi bi-play-btn-fill text-danger me-2"></i>Trailer: @Model.Title</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-0">
-                <div class="ratio ratio-16x9 bg-black">
-                    <iframe id="detailTrailerIframe" data-src="@trailerUrl" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
 @section Scripts {
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            var modal = document.getElementById('detailTrailerModal');
-            var iframe = document.getElementById('detailTrailerIframe');
-            if (modal && iframe) {
-                modal.addEventListener('show.bs.modal', function () {
-                    var url = iframe.getAttribute('data-src');
-                    if (url) {
-                        var sep = url.indexOf('?') === -1 ? '?' : '&';
-                        iframe.src = url + sep + 'autoplay=1';
-                    }
-                });
-                modal.addEventListener('hidden.bs.modal', function () {
-                    iframe.src = '';
-                });
-            }
-        });
-    </script>
+    <script src="~/js/film.js" asp-append-version="true"></script>
 }

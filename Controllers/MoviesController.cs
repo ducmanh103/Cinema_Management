@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CinemaManagement.Data;
+using CinemaManagement.Helpers;
 using CinemaManagement.Models;
 using CinemaManagement.Services;
 
@@ -12,11 +13,13 @@ namespace CinemaManagement.Controllers
     {
         private readonly CinemaDbContext _context;
         private readonly IMovieService _movieService;
+        private readonly IShowtimeService _showtimes;
 
-        public MoviesController(CinemaDbContext context, IMovieService movieService)
+        public MoviesController(CinemaDbContext context, IMovieService movieService, IShowtimeService showtimes)
         {
             _context = context;
             _movieService = movieService;
+            _showtimes = showtimes;
         }
 
         // GET: Movies (public listing)
@@ -32,13 +35,15 @@ namespace CinemaManagement.Controllers
             var movie = await _context.Movies
                 .AsNoTracking()
                 .Include(m => m.MovieGenres).ThenInclude(mg => mg.Genre)
-                .Include(m => m.Showtimes)
-                    .ThenInclude(st => st.Room).ThenInclude(r => r.Theater)
                 .FirstOrDefaultAsync(m => m.MovieId == id);
 
             if (movie == null) return NotFound();
 
             ViewBag.Genres = movie.MovieGenres.Select(mg => mg.Genre.GenreName).ToList();
+            var today = VietnamTime.Today;
+            var first = (await _showtimes.GetBookableAsync(today, today.AddDays(14), id, limit: 1)).FirstOrDefault();
+            ViewBag.Sessions = first == null ? new List<Models.ViewModels.ShowtimeDto>()
+                : await _showtimes.GetBookableAsync(first.StartTime.Date, first.StartTime.Date.AddDays(1), id);
 
             int? currentUserId = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : null;
 
