@@ -467,7 +467,8 @@ DECLARE
     computed_price DECIMAL(18,2);
     day_adj DECIMAL(18,2);
     start_date DATE := CURRENT_DATE;
-    end_date   DATE := '2026-12-31';
+    -- Lịch mẫu bao phủ đủ 14 ngày trên bộ chọn ngày, kể cả khi qua năm mới.
+    end_date   DATE := start_date + 13;
 BEGIN
     SELECT array_agg("MovieId" ORDER BY "MovieId") INTO movie_ids
     FROM "Movies" WHERE "Status" = 'Now Showing';
