@@ -89,11 +89,10 @@ try
     db.Add(order);
     await db.SaveChangesAsync();
 
-    async Task<HttpResponseMessage> Post(HttpClient client, string page, string action, Dictionary<string,string> data)
+    async Task<HttpResponseMessage> PostForm(HttpClient client, string html, string action, Dictionary<string,string> data)
     {
-        string html = await client.GetStringAsync(page);
         var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"");
-        Check(token.Success, "Form token " + page);
+        Check(token.Success, "Form token for " + action);
         data["__RequestVerificationToken"] = WebUtility.HtmlDecode(token.Groups[1].Value);
         return await client.PostAsync(action, new FormUrlEncodedContent(data));
     }
@@ -101,7 +100,7 @@ try
     async Task Login(HttpClient client, string name, bool mfa)
     {
         var login = mfa ? "/Admin/Account/Login" : "/Account/Login";
-        var response = await Post(client, login, login, new() { ["Username"] = name, ["Password"] = password });
+        var response = await PostForm(client, await client.GetStringAsync(login), login, new() { ["Username"] = name, ["Password"] = password });
         Check(response.StatusCode == HttpStatusCode.Found, "Login " + name);
         if (mfa)
         {
@@ -160,12 +159,20 @@ try
     Check(Denied(await a.GetAsync(wallet)) && Denied(await a.GetAsync(image)), "Q1 anonymous");
     await Login(a, "guestA", false);
     await Login(b, "guestB", false);
-    Check((await a.GetStringAsync(wallet)).Contains(order.BookingCode) &&
-          !(await b.GetStringAsync(wallet)).Contains(order.BookingCode), "Q1 wallet");
+    var seatPage = await b.GetStringAsync($"/Booking/SelectSeat/{show.ShowtimeId}");
+    Check(seatPage.Contains("id=\"adultCount\"") && seatPage.Contains("id=\"u22Count\"")
+        && Regex.Matches(seatPage, "name=\"adjacentCount\"").Count == 4
+        && seatPage.Contains("/js/seat-groups.js") && seatPage.Contains("/js/seat-picker.js"), "Group size controls");
+    var pendingButton = Regex.Match(seatPage, $"<button[^>]*id=\"seat-btn-{seat.SeatId}\"[^>]*>");
+    Check(pendingButton.Success && pendingButton.Value.Contains("data-seat-state=\"Pending\"")
+        && pendingButton.Value.Contains("disabled"), "A held seat cannot be selected by another customer");
+    var ownerWallet = await a.GetStringAsync(wallet);
+    var otherWallet = await b.GetStringAsync(wallet);
+    Check(ownerWallet.Contains(order.BookingCode) && !otherWallet.Contains(order.BookingCode), "Q1 wallet");
     Check((await a.GetAsync(image)).Content.Headers.ContentType?.MediaType == "image/png" &&
           Denied(await b.GetAsync(image)), "Q1 QR");
-    Check((await Post(a, wallet, resume, new())).Headers.Location?.Host == "payments.invalid", "Q1 resume owner");
-    Check((await Post(b, wallet, resume, new())).Headers.Location?.ToString().Contains("Showtimes") == true,
+    Check((await PostForm(a, ownerWallet, resume, new())).Headers.Location?.Host == "payments.invalid", "Q1 resume owner");
+    Check((await PostForm(b, otherWallet, resume, new())).Headers.Location?.ToString().Contains("Showtimes") == true,
         "Q1 resume other customer");
     await db.Entry(order).ReloadAsync();
     Check(order.Status == "Pending" && order.UserId == owner.UserId, "Q1 unchanged");
@@ -206,7 +213,7 @@ try
         && !empty.Contains("class=\"value-shows\""), "No quick booking or prices without available seats");
     Check(!(await a.GetStringAsync("/Movies")).Contains("/Showtimes?movieId="), "No inactive sessions on cards");
     Check((await a.GetStringAsync("/Showtimes")).Contains("guide-empty"), "Schedule empty state");
-    Console.WriteLine("[PASS] Quick booking, film and cinema schedules, unavailable sessions");
+    Console.WriteLine("[PASS] Quick booking, schedules, seat picker, held seats and unavailable sessions");
 
     var logs = Directory.GetFiles(work.FullName, "*.log", SearchOption.AllDirectories);
     Check(logs.Length > 0, "D1 log created");

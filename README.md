@@ -11,6 +11,7 @@
 | Bước | Hệ thống xử lý thế nào? |
 | --- | --- |
 | Chọn suất chiếu | Tính giá theo cụm rạp, định dạng phòng, khung giờ và loại ghế. Sơ đồ ghế cập nhật qua SignalR tại `/hubs/seats`. |
+| Chọn ghế | Nhập số người lớn và thành viên U22, sau đó chọn nhóm 1–4 ghế liền nhau hoặc chọn từng ghế. Với 5 người, có thể chọn 2 rồi 3 ghế hoặc ngược lại. Chạm lại để bỏ cả nhóm. Số người U22 chỉ dùng khi chọn và xem lại ghế, giá vé vẫn theo loại ghế. |
 | Giữ ghế | Mặc định tối đa **8 ghế** mỗi đơn online, giữ **5 phút** khi tạo đơn chờ thanh toán. Kiểm tra ghế đôi, ghế lẻ và xung đột với giao dịch khác tại cơ sở dữ liệu. |
 | Thanh toán | Khách có thể tiếp tục thanh toán trước khi hết hạn. Hệ thống kiểm tra chữ ký, số tiền và mã giao dịch VNPay, đồng thời xử lý thông báo lặp. |
 | Nhận vé | Đơn hoàn tất ghi tác vụ gửi email vào `TicketEmailOutbox` trong cùng giao dịch. Tiến trình nền gửi vé QR và thử lại nếu gặp lỗi. |
@@ -124,6 +125,12 @@ dotnet run --project Tests/CinemaManagement.WebTests -c Release
 - [Smoke test](scripts/smoke-image.sh) kiểm tra container khi thiếu khóa, khi khởi động lại và khi PostgreSQL tạm ngừng hoạt động.
 
 ### Kiểm tra giao diện
+
+[Kiểm thử chọn ghế](Tests/seat-groups.cjs) chạy trực tiếp bằng Node.js. Các ca kiểm tra bao gồm chia nhóm, ghế đôi, ghế lẻ, lối đi và thay đổi trạng thái ghế khi đang chọn.
+
+```bash
+node --test Tests/seat-groups.cjs
+```
 
 [Kiểm thử Chrome](Tests/responsive.cjs) đo bố cục 9 trang từ 320 đến 1920 px, sau đó thử menu, thao tác vuốt, tìm kiếm, lưu phim, lịch chiếu và mua vé nhanh đến màn hình đăng nhập. Dùng Chrome, Node.js và bản chạy cục bộ có dữ liệu mẫu mới. Có thể đặt biến `CHROME_PATH` nếu Chrome nằm ở đường dẫn khác.
 

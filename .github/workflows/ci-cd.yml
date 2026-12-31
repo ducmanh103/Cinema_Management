@@ -58,6 +58,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check seat grouping and availability
+        run: node --test Tests/seat-groups.cjs
+
       - name: Restore & Run Automated Tests
         run: |
           dotnet restore "Tests/CinemaManagement.Tests/CinemaManagement.Tests.csproj"
