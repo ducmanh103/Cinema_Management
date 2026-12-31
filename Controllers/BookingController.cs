@@ -128,12 +128,11 @@ namespace CinemaManagement.Controllers
             {
                 if (dto.PaymentMethod == "VnPay")
                 {
+                    _vnPayService.EnsureConfigured();
                     var (order, paymentId, heldUntilUtc) = await _ticketService.CreatePendingOrderAsync(userId, dto);
-                    var seatSummary = string.Join(",", order.Seats.Select(s => s.SeatNumber));
                     var model = new VnPaymentRequestModel
                     {
                         OrderId = paymentId.ToString(),
-                        OrderDescription = $"Thanh toan don {order.BookingCode} - Ghe {seatSummary}",
                         Amount = order.TotalAmount,
                         Name = User.Identity?.Name ?? string.Empty,
                         CreatedDate = VietnamTime.Now,

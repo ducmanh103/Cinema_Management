@@ -7,47 +7,42 @@ namespace CinemaManagement.Services
 {
     public class VnPayService : IVnPayService
     {
+        private const string SandboxUrl = "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html";
+        private readonly string? _tmnCode;
+        private readonly string? _hashSecret;
+        private readonly string _baseUrl;
         private readonly IConfiguration _config;
         private readonly BookingOptions _bookingOptions;
 
         public VnPayService(IConfiguration config, IOptions<BookingOptions>? bookingOptions = null)
         {
             _config = config;
+            _tmnCode = GetConfigValue("VnPay:TmnCode", "VNPAY_TMN_CODE");
+            _hashSecret = GetConfigValue("VnPay:HashSecret", "VNPAY_HASH_SECRET");
+            _baseUrl = GetConfigValue("VnPay:BaseUrl", "VNPAY_URL") ?? SandboxUrl;
             _bookingOptions = bookingOptions?.Value ?? new BookingOptions();
         }
-
-        private const string DefaultSandboxTmnCode = "CGXZLS0Z";
-        private const string DefaultSandboxHashSecret = "XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN"; // gitleaks:allow
 
         private string? GetConfigValue(string key, string? envName = null)
         {
             var val = _config[key];
             if (string.IsNullOrWhiteSpace(val) && !string.IsNullOrEmpty(envName))
-                val = Environment.GetEnvironmentVariable(envName);
+                val = _config[envName];
             return string.IsNullOrWhiteSpace(val) ? null : val.Trim();
         }
 
-        private (string TmnCode, string HashSecret) ResolveCredentials()
+        private bool HasCredentials => _tmnCode is { Length: 8 } && _tmnCode.All(char.IsAsciiLetterOrDigit)
+            && _hashSecret != null && !_hashSecret.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase);
+
+        public void EnsureConfigured()
         {
-            var tmnCode = GetConfigValue("VnPay:TmnCode", "VNPAY_TMN_CODE");
-            var hashSecret = GetConfigValue("VnPay:HashSecret", "VNPAY_HASH_SECRET");
-
-            // Fallback sang mã Sandbox hợp lệ nếu chưa cấu hình hoặc đang dùng mã FI1FU3SC đã hết hạn/chưa phê duyệt (code=71)
-            if (string.IsNullOrWhiteSpace(tmnCode)
-                || string.IsNullOrWhiteSpace(hashSecret)
-                || tmnCode.Equals("YOUR_VNPAY_TMN_CODE", StringComparison.OrdinalIgnoreCase)
-                || tmnCode.Equals("FI1FU3SC", StringComparison.OrdinalIgnoreCase))
-            {
-                return (DefaultSandboxTmnCode, DefaultSandboxHashSecret);
-            }
-
-            return (tmnCode, hashSecret);
+            if (!HasCredentials || !Uri.TryCreate(_baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+                throw new InvalidOperationException("Cổng thanh toán VNPay tạm thời chưa sẵn sàng. Vui lòng thử lại sau.");
         }
 
         public string CreatePaymentUrl(HttpContext context, VnPaymentRequestModel model)
         {
-            var (tmnCode, hashSecret) = ResolveCredentials();
-            var baseUrl    = GetConfigValue("VnPay:BaseUrl")    ?? "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
+            EnsureConfigured();
             var version    = GetConfigValue("VnPay:Version")    ?? VnPayLibrary.VERSION;
             var command    = GetConfigValue("VnPay:Command")    ?? "pay";
             var currCode   = GetConfigValue("VnPay:CurrCode")   ?? "VND";
@@ -67,14 +62,14 @@ namespace CinemaManagement.Services
 
             pay.AddRequestData("vnp_Version",   version);
             pay.AddRequestData("vnp_Command",   command);
-            pay.AddRequestData("vnp_TmnCode",   tmnCode);
+            pay.AddRequestData("vnp_TmnCode",   _tmnCode!);
             pay.AddRequestData("vnp_Amount",    ((long)(model.Amount * 100M)).ToString());
             pay.AddRequestData("vnp_CreateDate", createDate.ToString("yyyyMMddHHmmss"));
             pay.AddRequestData("vnp_CurrCode",  currCode);
             pay.AddRequestData("vnp_IpAddr",    VnPayLibrary.GetIpAddress(context));
             pay.AddRequestData("vnp_Locale",    locale);
             pay.AddRequestData("vnp_OrderInfo", string.IsNullOrWhiteSpace(model.OrderDescription)
-                                                    ? $"Thanh toan ve xem phim {model.OrderId}"
+                                                    ? $"Thanh toan ve CinemaHub {model.OrderId}"
                                                     : model.OrderDescription);
             pay.AddRequestData("vnp_OrderType", model.OrderType);
             pay.AddRequestData("vnp_ReturnUrl", returnUrl);
@@ -93,12 +88,12 @@ namespace CinemaManagement.Services
             if (!string.IsNullOrWhiteSpace(bankCode))
                 pay.AddRequestData("vnp_BankCode", bankCode);
 
-            return pay.CreateRequestUrl(baseUrl, hashSecret);
+            return pay.CreateRequestUrl(_baseUrl, _hashSecret!);
         }
 
         public VnPaymentResponseModel PaymentExecute(IQueryCollection collections)
         {
-            var (_, hashSecret) = ResolveCredentials();
+            if (!HasCredentials) return new VnPaymentResponseModel();
 
             var pay = new VnPayLibrary();
             foreach (var (key, value) in collections)
@@ -123,7 +118,8 @@ namespace CinemaManagement.Services
             decimal amount = 0;
             if (long.TryParse(amountRaw, out var raw)) amount = raw / 100M;
 
-            bool isValid = !string.IsNullOrEmpty(vnpSecureHash) && pay.ValidateSignature(vnpSecureHash, hashSecret);
+            bool isValid = pay.GetResponseData("vnp_TmnCode") == _tmnCode
+                && !string.IsNullOrEmpty(vnpSecureHash) && pay.ValidateSignature(vnpSecureHash, _hashSecret!);
             if (!isValid)
             {
                 return new VnPaymentResponseModel

@@ -54,13 +54,12 @@ namespace CinemaManagement.Controllers
 
             try
             {
+                _vnPayService.EnsureConfigured();
                 var (order, paymentId, heldUntilUtc) = await _ticketService.CreatePendingOrderAsync(userId, dto);
-                var seatNames = string.Join(",", order.Seats.Select(s => s.SeatNumber));
 
                 var model = new VnPaymentRequestModel
                 {
                     OrderId = paymentId.ToString(),
-                    OrderDescription = $"Thanh toan don {order.BookingCode} - {order.MovieTitle} - Ghe {seatNames}",
                     Amount = order.TotalAmount,
                     Name = User.Identity?.Name ?? string.Empty,
                     CreatedDate = VietnamTime.Now,
@@ -88,13 +87,12 @@ namespace CinemaManagement.Controllers
 
             try
             {
+                _vnPayService.EnsureConfigured();
                 var (order, paymentId, heldUntilUtc) = await _ticketService.CreatePendingOrderAsync(userId, dto);
-                var seatNames = string.Join(",", order.Seats.Select(s => s.SeatNumber));
 
                 var model = new VnPaymentRequestModel
                 {
                     OrderId = paymentId.ToString(),
-                    OrderDescription = $"Thanh toan don {order.BookingCode} - {order.MovieTitle} - Ghe {seatNames}",
                     Amount = order.TotalAmount,
                     Name = User.Identity?.Name ?? string.Empty,
                     CreatedDate = VietnamTime.Now,
@@ -132,6 +130,16 @@ namespace CinemaManagement.Controllers
             if (userIdClaim == null) return Unauthorized();
             int userId = int.Parse(userIdClaim);
 
+            try
+            {
+                _vnPayService.EnsureConfigured();
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["Error"] = ex.Message;
+                return RedirectToAction("MyTickets", "Booking");
+            }
+
             var resumable = await _ticketService.GetResumablePendingOrderAsync(userId);
             if (resumable == null)
             {
@@ -140,11 +148,9 @@ namespace CinemaManagement.Controllers
             }
 
             var (order, paymentId, heldUntilUtc) = resumable.Value;
-            var seatNames = string.Join(",", order.Seats.Select(s => s.SeatNumber));
             var model = new VnPaymentRequestModel
             {
                 OrderId = paymentId.ToString(),
-                OrderDescription = $"Thanh toan don {order.BookingCode} - {order.MovieTitle} - Ghe {seatNames}",
                 Amount = order.TotalAmount,
                 Name = User.Identity?.Name ?? string.Empty,
                 CreatedDate = VietnamTime.Now,

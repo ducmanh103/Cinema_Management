@@ -427,9 +427,8 @@ internal static class Program
             var config = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["VnPay:TmnCode"] = "CGXZLS0Z",
-                    ["VnPay:HashSecret"] = "XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN",
-                    ["VnPay:BaseUrl"] = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+                    ["VnPay:TmnCode"] = "TESTONLY",
+                    ["VnPay:HashSecret"] = Guid.NewGuid().ToString("N")
                 })
                 .Build();
             var vnPay = new VnPayService(config, Options.Create(new BookingOptions { HoldTimeoutMinutes = 5 }));
@@ -447,7 +446,9 @@ internal static class Program
             });
 
             var uri = new Uri(url);
+            AssertEqual("https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html", uri.GetLeftPart(UriPartial.Path), "Default sandbox endpoint");
             var qs = HttpUtility.ParseQueryString(uri.Query);
+            AssertEqual("TESTONLY", qs["vnp_TmnCode"], "Use the configured merchant");
             AssertEqual("20261209100000", qs["vnp_CreateDate"], "vnp_CreateDate mismatch");
             AssertEqual("20261209100500", qs["vnp_ExpireDate"], "vnp_ExpireDate must be CreatedDate + 5 minutes");
 
@@ -468,9 +469,8 @@ internal static class Program
             var config = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["VnPay:TmnCode"] = "CGXZLS0Z",
-                    ["VnPay:HashSecret"] = "XNBCJFAKAZQSGTARRLGCHVZWCIOIGSHN",
-                    ["VnPay:BaseUrl"] = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+                    ["VnPay:TmnCode"] = "TESTONLY",
+                    ["VnPay:HashSecret"] = Guid.NewGuid().ToString("N")
                 })
                 .Build();
             var vnPay = new VnPayService(config, Options.Create(new BookingOptions { HoldTimeoutMinutes = 5 }));
@@ -491,6 +491,47 @@ internal static class Program
             var qs = HttpUtility.ParseQueryString(new Uri(url).Query);
             AssertEqual("https://cinemahubvn.io.vn/cinema/Payment/VnpayReturn", qs["vnp_ReturnUrl"], "ReturnUrl must preserve PathBase.");
             AssertEqual("20261209100500", qs["vnp_ExpireDate"], "Past ExpireDate must guard to CreatedDate + 5 minutes.");
+        });
+
+        Test("VnPay_03_NoImplicitMerchant", () =>
+        {
+            foreach (var pair in new[] { ("", ""), ("TESTONLY", ""), ("", "nonempty"), ("YOUR_CODE", "YOUR_KEY") })
+            {
+                var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["VnPay:TmnCode"] = pair.Item1, ["VnPay:HashSecret"] = pair.Item2
+                }).Build();
+                var service = new VnPayService(config);
+                bool rejected = false;
+                try { service.CreatePaymentUrl(new DefaultHttpContext(), new VnPaymentRequestModel()); }
+                catch (InvalidOperationException) { rejected = true; }
+                AssertTrue(rejected, "Do not sign with fallback credentials");
+                AssertTrue(!service.PaymentExecute(new QueryCollection()).IsValidSignature, "Unconfigured merchant must reject callbacks");
+            }
+        });
+
+        Test("VnPay_04_EnvironmentOverridesAndMerchantBinding", () =>
+        {
+            var secret = Guid.NewGuid().ToString("N");
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["VNPAY_TMN_CODE"] = "TESTONLY", ["VNPAY_HASH_SECRET"] = secret,
+                ["VNPAY_URL"] = "https://gateway.invalid/test",
+                ["VNPAY_RETURN_URL"] = "https://cinemahubvn.io.vn/Payment/VnpayReturn"
+            }).Build();
+            var service = new VnPayService(config);
+            var ctx = new DefaultHttpContext();
+            var uri = new Uri(service.CreatePaymentUrl(ctx, new VnPaymentRequestModel { OrderId = "42", Amount = 100000 }));
+            AssertEqual("gateway.invalid", uri.Host, "Use the supplied gateway");
+            var qs = HttpUtility.ParseQueryString(uri.Query);
+            AssertEqual(config["VNPAY_RETURN_URL"], qs["vnp_ReturnUrl"], "Use the merchant return URL");
+            AssertEqual("10000000", qs["vnp_Amount"], "VNPay amount format");
+            foreach (var merchant in new[] { "TESTONLY", "OTHERAPP" })
+            {
+                var data = $"vnp_Amount=10000000&vnp_ResponseCode=00&vnp_TmnCode={merchant}&vnp_TxnRef=42_20261231120000";
+                ctx.Request.QueryString = new QueryString($"?{data}&vnp_SecureHash={VnPayLibrary.HmacSHA512(secret, data)}");
+                AssertEqual(merchant == "TESTONLY", service.PaymentExecute(ctx.Request.Query).Success, "Only accept this merchant's result");
+            }
         });
     }
 

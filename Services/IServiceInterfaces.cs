@@ -100,6 +100,7 @@ namespace CinemaManagement.Services
     /// </summary>
     public interface IVnPayService
     {
+        void EnsureConfigured();
         string CreatePaymentUrl(HttpContext context, VnPaymentRequestModel model);
         VnPaymentResponseModel PaymentExecute(IQueryCollection collections);
     }

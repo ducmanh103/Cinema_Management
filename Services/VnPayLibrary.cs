@@ -6,7 +6,7 @@ using System.Text;
 namespace CinemaManagement.Services
 {
     /// <summary>
-    /// Helper chuẩn của VNPay (lấy từ tài liệu sandbox.vnpayment.vn) để:
+    /// Helper chuẩn của VNPay để:
     ///  - Sắp xếp tham số theo thứ tự alphabet (Ordinal)
     ///  - URL-encode đúng chuẩn VNPay yêu cầu
     ///  - Ký HMAC-SHA512 trên chuỗi raw

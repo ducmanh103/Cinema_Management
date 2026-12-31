@@ -41,6 +41,8 @@ static void LoadDotEnvIfPresent(string filePath)
         ["GEMINI_MODEL"] = "Gemini__Model",
         ["VNPAY_TMN_CODE"] = "VnPay__TmnCode",
         ["VNPAY_HASH_SECRET"] = "VnPay__HashSecret",
+        ["VNPAY_URL"] = "VnPay__BaseUrl",
+        ["VNPAY_RETURN_URL"] = "VnPay__ReturnUrl",
         ["GOOGLE_CLIENT_ID"] = "Authentication__Google__ClientId",
         ["GOOGLE_CLIENT_SECRET"] = "Authentication__Google__ClientSecret",
         ["SMTP_HOST"] = "Smtp__Host",
@@ -560,7 +562,7 @@ try
             "connect-src 'self' ws: wss: https://www.google.com https://cdn.jsdelivr.net; " +
             "frame-src 'self' https://www.google.com https://recaptcha.google.com https://www.youtube.com https://www.youtube-nocookie.com; " +
             "frame-ancestors 'self'; " +
-            "form-action 'self' https://sandbox.vnpayment.vn https://pay.vnpay.vn https://accounts.google.com;";
+            "form-action 'self' https://sandbox.vnpaytest.vn https://pay.vnpaytest.vn https://sandbox.vnpayment.vn https://pay.vnpay.vn https://accounts.google.com;";
 
         await next();
     });

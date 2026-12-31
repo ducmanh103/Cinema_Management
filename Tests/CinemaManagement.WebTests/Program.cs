@@ -48,7 +48,7 @@ try
     Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", connection.ConnectionString);
     Environment.SetEnvironmentVariable("ADMIN_INITIAL_PASSWORD", password);
     Environment.SetEnvironmentVariable("VnPay__BaseUrl", "https://payments.invalid/test");
-    Environment.SetEnvironmentVariable("VnPay__TmnCode", "LOCALTEST");
+    Environment.SetEnvironmentVariable("VnPay__TmnCode", "TESTONLY");
     string[] keys = ["Security__PiiMasterKey", "Security__QrSecret", "VnPay__HashSecret"];
     foreach (string key in keys) Environment.SetEnvironmentVariable(key, Guid.NewGuid().ToString("N"));
     string webRoot = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);
@@ -132,7 +132,11 @@ try
     var session = await db.Showtimes.AsNoTracking().Where(s => s.StartTime >= tomorrow)
         .OrderBy(s => s.StartTime).ThenBy(s => s.ShowtimeId)
         .Select(s => new { s.MovieId, s.ShowtimeId, s.Room.TheaterId, s.StartTime }).FirstAsync();
-    var home = await a.GetStringAsync("/");
+    using var homeResponse = await a.GetAsync("/");
+    var home = await homeResponse.EnsureSuccessStatusCode().Content.ReadAsStringAsync();
+    var policy = homeResponse.Headers.GetValues("Content-Security-Policy").Single();
+    Check(policy.Split(';').Any(entry => entry.TrimStart().StartsWith("form-action ")
+        && entry.Split(' ').Contains("https://sandbox.vnpaytest.vn")), "VNPay Sandbox checkout redirect");
     var data = Regex.Match(home, """id="quickData"[^>]*>([^<]+)</script>""");
     Check(data.Success && home.Contains("marquee-session"), "Quick booking on the home page");
     using (var choices = JsonDocument.Parse(data.Groups[1].Value))
