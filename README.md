@@ -120,8 +120,19 @@ dotnet run --project Tests/CinemaManagement.WebTests -c Release
 ```
 
 - [BookingTests](Tests/CinemaManagement.BookingTests) kiểm tra tranh chấp ghế giữa online và POS, hết hạn giữ ghế, thanh toán đồng thời và soát vé.
-- [WebTests](Tests/CinemaManagement.WebTests) kiểm tra quyền xem vé, MFA, phân quyền nhân viên và các phản hồi HTTP.
+- [WebTests](Tests/CinemaManagement.WebTests) kiểm tra mua vé nhanh, lịch chiếu, trang hết suất, quyền xem vé, MFA và phân quyền nhân viên.
 - [Smoke test](scripts/smoke-image.sh) kiểm tra container khi thiếu khóa, khi khởi động lại và khi PostgreSQL tạm ngừng hoạt động.
+
+### Kiểm tra giao diện
+
+[Kiểm thử Chrome](Tests/responsive.cjs) đo bố cục 9 trang từ 320 đến 1920 px, sau đó thử menu, thao tác vuốt, tìm kiếm, lưu phim, lịch chiếu và mua vé nhanh đến màn hình đăng nhập. Dùng Chrome, Node.js và bản chạy cục bộ có dữ liệu mẫu mới. Có thể đặt biến `CHROME_PATH` nếu Chrome nằm ở đường dẫn khác.
+
+```bash
+npm install --no-save --package-lock=false puppeteer-core@25.16.0
+node Tests/responsive.cjs http://127.0.0.1:5074
+```
+
+Dữ liệu mẫu tạo 14 ngày chiếu tính từ ngày khởi tạo. Trên hệ thống đang vận hành, quản trị viên quản lý lịch tại `/Admin/Showtimes`. Mỗi lần triển khai đều giữ nguyên lịch đã nhập.
 
 ## Vận hành
 
