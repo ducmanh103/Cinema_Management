@@ -99,3 +99,8 @@ body:has(.cinema-wrap,.show-guide){background:var(--coal);color:var(--paper)}
     html.scroll-smooth{scroll-behavior:auto}
     .cinema-wrap *{transition:none!important;animation:none!important}
 }
+
+body:has(.wt-container,.member-pass){background:var(--coal)}
+.ch-auth-dossier.member-pass{background:radial-gradient(ellipse at top right,#50202b,transparent 65%),#1d1d22;border-color:var(--rule);box-shadow:none}
+.member-pass .ch-auth-plate-bar{background:transparent}
+.member-pass .ch-auth-btn-primary{background:var(--red-ticket);border-radius:8px}

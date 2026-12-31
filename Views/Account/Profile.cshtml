@@ -21,11 +21,11 @@
     <div class="row g-4">
         <!-- Left Member Card -->
         <div class="col-lg-4">
-            <div class="ch-auth-dossier h-100 d-flex flex-column justify-content-between cinema-spotlight">
+            <div class="ch-auth-dossier member-pass">
                 <div>
                     <div class="ch-auth-plate-bar">
-                        <span><i class="bi bi-stars me-1"></i> Thẻ thành viên CinemaHub</span>
-                        <span>Mã TV #@Model.UserId.ToString("D4")</span>
+                        <span><i class="bi bi-stars me-1"></i> Thẻ thành viên</span>
+                        <span>CinemaHub #@Model.UserId.ToString("D4")</span>
                     </div>
 
                     <div class="p-3 p-sm-4">
@@ -37,28 +37,32 @@
                             <div style="min-width:0;">
                                 <h4 class="fw-bold mb-1 text-truncate" style="color:var(--text-main);font-size:1.15rem;">@Model.FullName</h4>
                                 <div class="text-truncate" style="font-size:0.82rem;color:var(--gold);font-weight:600;">
-                                    @@@Model.Username &bull; @Model.RoleName
+                                    @@@Model.Username
                                 </div>
                             </div>
                         </div>
 
                         <div class="row g-0 mb-4" style="border:1px solid var(--border-glass-strong);background:#0f1117;border-radius:12px;overflow:hidden;">
                             <div class="col-6 p-2 p-sm-3" style="border-right:1px solid var(--border-glass);min-width:0;">
-                                <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">Số vé đã đặt</div>
+                                <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">Vé đã mua</div>
                                 <div class="fw-bold mt-1" style="font-size:1.35rem;color:var(--text-main);">@Model.TotalTickets</div>
                             </div>
                             <div class="col-6 p-2 p-sm-3" style="min-width:0;">
-                                <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">Tổng chi tiêu</div>
-                                <div class="fw-bold mt-1" style="font-size:1.1rem;color:var(--gold);word-break:break-word;">@Model.TotalSpent.ToString("N0")đ</div>
+                                <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">Vé đã soát</div>
+                                <div class="fw-bold mt-1" style="font-size:1.35rem;color:var(--gold);">@Model.CheckedInTickets</div>
                             </div>
+                        </div>
+                        <div class="d-flex justify-content-between flex-wrap gap-1">
+                            <span>Tiền vé</span>
+                            <strong>@Model.TotalSpent.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) ₫</strong>
                         </div>
                     </div>
                 </div>
 
-                <div class="p-3 p-sm-4 pt-0">
+                <div class="px-3 pb-3 px-sm-4 pb-sm-4">
                     <a asp-controller="Booking" asp-action="MyTickets" class="ch-auth-btn-primary">
                         <i class="bi bi-qr-code-scan"></i>
-                        <span>Xem vé đã đặt</span>
+                        <span>Mở ví vé</span>
                     </a>
                 </div>
             </div>

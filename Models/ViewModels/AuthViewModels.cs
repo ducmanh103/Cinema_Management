@@ -93,6 +93,7 @@ namespace CinemaManagement.Models.ViewModels
         public bool IsGoogleAccount { get; set; }
         public bool HasPassword { get; set; }
         public int TotalTickets { get; set; }
+        public int CheckedInTickets { get; set; }
         public decimal TotalSpent { get; set; }
     }
 

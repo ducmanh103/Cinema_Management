@@ -1212,8 +1212,16 @@ namespace CinemaManagement.Controllers
             var ticketStats = await _context.Tickets
                 .AsNoTracking()
                 .Where(t => t.UserId == userId && t.Status == "Booked")
-                .Select(t => t.Showtime.Price)
-                .ToListAsync();
+                .GroupBy(t => t.UserId)
+                .Select(g => new
+                {
+                    Tickets = g.Count(),
+                    CheckedIn = g.Count(t => t.CheckedInAt.HasValue),
+                    TicketTotal = g.Sum(t => t.UnitPrice > 0 ? t.UnitPrice :
+                        t.Payment != null ? t.Payment.Amount :
+                        t.Showtime.Price + (t.Seat.SeatType == "VIP" ? 15000m : 0m))
+                })
+                .SingleOrDefaultAsync();
 
             var vm = new ProfileViewModel
             {
@@ -1224,8 +1232,9 @@ namespace CinemaManagement.Controllers
                 RoleName = user.Role.RoleName,
                 IsGoogleAccount = !string.IsNullOrEmpty(user.GoogleSubjectId),
                 HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
-                TotalTickets = ticketStats.Count,
-                TotalSpent = ticketStats.Sum()
+                TotalTickets = ticketStats?.Tickets ?? 0,
+                CheckedInTickets = ticketStats?.CheckedIn ?? 0,
+                TotalSpent = ticketStats?.TicketTotal ?? 0
             };
 
             return View(vm);

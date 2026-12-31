@@ -1,0 +1,38 @@
+.wt-hero{padding:36px 0 26px;background:radial-gradient(ellipse at right top,#4a171d,transparent 62%),var(--coal);border-bottom:1px solid var(--rule)}
+.wt-container{width:min(1240px,92%);margin-inline:auto;overflow-wrap:anywhere}
+.wt-container .text-white-50{color:var(--smoke)!important}
+.wt-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
+.wt-kpi-card,.wt-empty{background:#1c1c21;border:1px solid var(--rule);border-radius:12px;padding:16px}
+.wt-green{color:#54dbad}
+.wt-kpi-card .text-secondary{color:var(--smoke)!important}
+.wt-kpi-card .fs-3{font-size:clamp(18px,2vw,28px)!important}
+.wt-empty{max-width:520px}
+.wt-pass-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding-bottom:80px}
+.wt-pass-card{display:grid;grid-template-columns:minmax(0,1fr) 178px;background:#1c1c21;border:1px solid var(--rule);border-radius:16px;overflow:hidden}
+.wt-pass-main{padding:20px;display:flex;flex-direction:column;justify-content:space-between}
+.wt-pass-main .badge{white-space:normal;line-height:1.45}
+.wt-pass-main .btn{min-height:44px}
+.wt-pass-stub{position:relative;padding:18px 12px;background:#232329;border-left:2px dashed #494950;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.wt-pass-stub::before,.wt-pass-stub::after{content:"";position:absolute;left:-11px;width:20px;height:20px;border-radius:50%;background:var(--coal)}
+.wt-pass-stub::before{top:-10px}
+.wt-pass-stub::after{bottom:-10px}
+.wt-qr-img{width:150px;height:150px;border-radius:9px;background:#fff;padding:8px;margin-bottom:10px;object-fit:contain;image-rendering:pixelated}
+@media(max-width:1199px){
+    .wt-pass-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:767px){
+    .wt-hero{padding:22px 0}
+    .wt-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:18px}
+    .wt-kpi-card{padding:12px}
+    .wt-pass-main{padding:16px}
+}
+@media(max-width:575px){
+    .wt-pass-card{grid-template-columns:minmax(0,1fr)}
+    .wt-pass-stub{border-left:none;border-top:2px dashed #494950}
+    .wt-pass-stub::before,.wt-pass-stub::after{top:-11px;width:10px}
+    .wt-pass-stub::before{left:0;border-radius:0 10px 10px 0}
+    .wt-pass-stub::after{left:auto;right:0;border-radius:10px 0 0 10px}
+    .wt-active .wt-pass-stub{order:-1;border-top:0;border-bottom:2px dashed #494950}
+    .wt-active .wt-pass-stub::before,.wt-active .wt-pass-stub::after{top:auto;bottom:-11px}
+    .wt-qr-img{width:184px;height:184px}
+}
