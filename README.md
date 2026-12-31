@@ -109,7 +109,9 @@ Xem tên biến trong [.env.example](.env.example). Chỉ điền thông tin c�
 
 Đăng ký IPN tại `https://cinemahubvn.io.vn/Payment/VnpayIpn` để VNPay gửi kết quả đến máy chủ. Khi chạy trên tên miền khác, thay phần tên miền bằng địa chỉ HTTPS công khai của website đó. Ứng dụng tự tạo đường dẫn trả khách về `/Payment/VnpayReturn` từ địa chỉ truy cập. Chỉ đặt `VNPAY_RETURN_URL` khi cần chỉ định địa chỉ đầy đủ.
 
-Lưu thông tin kết nối trong `.env.prod` đã được Git bỏ qua. Ứng dụng kiểm tra cấu hình trước khi giữ ghế và không dùng mã mẫu thay thế. Mỗi lần đổi cấu hình trên VPS cần tạo lại container `web_app` để nhận biến môi trường mới.
+Lưu thông tin kết nối trong `.env.prod` đã được Git bỏ qua. Ứng dụng kiểm tra cấu hình trước khi giữ ghế và không dùng mã mẫu thay thế.
+
+Trên VPS CinemaHub, `VNPAY_CONFIG_SOURCE=vps` trong `/opt/cinemahub/.env.prod` giữ nguyên các biến `VNPAY_*` khi GitHub Actions gửi bản cập nhật `VPS_ENV_UPDATE_B64`. Khi đổi bộ mã, cập nhật tệp này và triển khai lại `web_app` để nhận cấu hình mới. Nếu bỏ dòng này, bước triển khai có thể cập nhật VNPay từ GitHub Actions.
 
 ## Kiểm thử
 

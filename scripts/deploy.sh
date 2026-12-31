@@ -87,6 +87,10 @@ if [[ -n ${VPS_ENV_UPDATE_B64:-} ]]; then
     [[ $line == *=* && $line != \#* ]] || continue
     key=${line%%=*}
     [[ $key =~ ^[a-zA-Z_][a-zA-Z_0-9]*$ ]] || exit 1
+    # A reused CI environment update may still contain the previous merchant.
+    if [[ ${key^^} == VNPAY_* ]] && grep -Eq '^VNPAY_CONFIG_SOURCE=vps[[:space:]]*$' "$snapshot/.env.prod"; then
+      continue
+    fi
     sed -i "/^${key}=/d" "$env_file"
     printf '\n%s\n' "$line" >> "$env_file"
   done < "$snapshot/update"
