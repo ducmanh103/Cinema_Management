@@ -106,7 +106,21 @@ async function run() {
         const theater = await choose('#qbTheater');
         await choose('#qbDate');
         await choose('#qbTime');
+        for (const width of widths) {
+            await size(width);
+            const priceOk = await page.evaluate(() => {
+                const price = document.querySelector('#qbPrice');
+                const group = document.querySelector('#qbTime').selectedOptions[0].parentElement;
+                const box = price.getBoundingClientRect();
+                return group.label.endsWith('₫') && price.textContent.includes(group.label) &&
+                    box.width > 0 && box.left >= 0 && box.right <= innerWidth &&
+                    price.scrollWidth <= price.clientWidth + 1 && document.body.scrollWidth <= innerWidth;
+            });
+            assert(priceOk, 'Quick booking price at ' + width);
+        }
+        await size(390);
         await page.select('#qbDate', '');
+        assert.equal(await page.$eval('#qbPrice', el => el.textContent), '');
         assert(await page.$eval('#quickForm button', e => e.disabled));
         await choose('#qbDate');
         const session = await choose('#qbTime');

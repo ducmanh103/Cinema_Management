@@ -32,7 +32,13 @@
 #quickForm select:disabled{color:#6a686d;cursor:default;opacity:1}
 #quickForm label:has(:disabled) span{background:#e5e0db;color:#514c4a}
 #quickForm button:disabled{background:#dedad6;color:#645e5c}
-#quickForm button{min-height:48px}
+#quickForm button{min-height:48px;flex-direction:column;gap:1px;line-height:1.25;padding-block:6px}
+#qbPrice{font-size:13px;font-weight:600;white-space:nowrap}
+#qbPrice:empty{display:none}
+@media(max-width:760px){
+    #quickForm button{flex-direction:row;flex-wrap:wrap;gap:5px 12px}
+    #qbPrice:not(:empty){border-left:1px solid #ffffff88;padding-left:12px}
+}
 .home-wrap{padding-bottom:45px}
 .home-wrap>section,.home-pair:not(:empty){margin-top:clamp(30px,4vw,62px)}
 .home-wrap .home-films{margin-top:30px;scroll-margin-top:90px}
@@ -67,6 +73,11 @@
     #quickForm label{padding-inline:8px;gap:6px}
     #quickForm select{font-size:13px}
     #quickForm button{padding-inline:12px}
+}
+@media(min-width:761px) and (max-width:1100px){
+    #quickForm{grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:6px;padding:10px}
+    #quickForm label{border:1px solid #dedad6;border-radius:8px;padding-inline:10px}
+    #quickForm button{grid-column:3;grid-row:1/3;height:100%;gap:5px}
 }
 @media(max-width:760px){
     .marquee-slide{align-items:end;min-height:370px;padding:100px 0 18px}
@@ -107,6 +118,9 @@
     #quickForm{grid-template-columns:1fr}
     #quickForm select{font-size:16px}
     .home-films .catalog-filters select{max-width:88px}
+}
+@media(max-width:359px){
+    #quickForm label{padding-inline:4px;gap:4px}
 }
 @media(prefers-reduced-motion:no-preference){
     .marquee-slide:not([hidden]) .marquee-content{animation:reel-in .26s ease-out}

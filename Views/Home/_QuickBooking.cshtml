@@ -11,7 +11,8 @@
                 times = day.Select(s => new
                 {
                     id = s.ShowtimeId,
-                    text = $"{s.StartTime:HH:mm} · {s.RoomName} · {StatusConstants.RoomType.GetDisplayName(s.RoomType)} · {s.Price.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} ₫"
+                    text = $"{s.StartTime:HH:mm} · {s.RoomName} · {StatusConstants.RoomType.GetDisplayName(s.RoomType)}",
+                    price = s.Price.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " ₫"
                 })
             })
         }));
@@ -33,7 +34,10 @@
         <label><span>2</span><select aria-label="Chọn rạp" id="qbTheater" required disabled><option value="">Chọn rạp</option></select></label>
         <label><span>3</span><select aria-label="Chọn ngày" id="qbDate" required disabled><option value="">Chọn ngày</option></select></label>
         <label><span>4</span><select aria-label="Chọn suất" id="qbTime" name="showtimeId" required disabled><option value="">Chọn suất</option></select></label>
-        <button type="submit" class="buy-action" disabled>Chọn ghế <i class="bi bi-arrow-right"></i></button>
+        <button type="submit" class="buy-action" disabled>
+            <span>Chọn ghế <i class="bi bi-arrow-right"></i></span>
+            <span id="qbPrice" aria-live="polite"></span>
+        </button>
     </form>
     <script type="application/json" id="quickData">@Html.Raw(JsonSerializer.Serialize(choices))</script>
 </div>

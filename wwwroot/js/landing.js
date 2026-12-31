@@ -31,6 +31,7 @@
     const options = JSON.parse(document.getElementById('quickData').textContent);
     const [film, cinema, date, time] = form.querySelectorAll('select');
     const submit = form.querySelector('button');
+    const price = document.getElementById('qbPrice');
     function populate(control, items) {
         control.length = 1;
         control.value = '';
@@ -40,8 +41,24 @@
     const venues = () => options[film.value] || [];
     const dates = () => venues().find(c => String(c.id) === cinema.value)?.dates || [];
     function chooseDay() {
-        populate(time, dates().find(d => d.date === date.value)?.times || []);
-        submit.disabled = true;
+        const sessions = dates().find(d => d.date === date.value)?.times || [];
+        time.replaceChildren(time.options[0]);
+        let group;
+        // Keep chronological order while showing the base price in the native picker.
+        for (const session of sessions) {
+            if (!group || group.label !== session.price) {
+                group = document.createElement('optgroup');
+                group.label = session.price;
+                time.append(group);
+            }
+            group.append(new Option(session.text, session.id));
+        }
+        time.disabled = !sessions.length;
+        updatePrice();
+    }
+    function updatePrice() {
+        submit.disabled = !time.value;
+        price.textContent = time.value ? 'Từ ' + time.selectedOptions[0].parentElement.label : '';
     }
     function chooseCinema() {
         populate(date, dates().map(d => ({id:d.date, text:d.date})));
@@ -58,7 +75,7 @@
     film.addEventListener('change', chooseFilm);
     cinema.addEventListener('change', chooseCinema);
     date.addEventListener('change', chooseDay);
-    time.addEventListener('change', () => { submit.disabled = !time.value; });
+    time.addEventListener('change', updatePrice);
     form.addEventListener('submit', event => {
         if (!time.value) return event.preventDefault();
         try { localStorage.setItem('cinemahub.lastTheater', cinema.value); } catch { /* Optional. */ }
