@@ -9,7 +9,7 @@
 
     decimal basePrice = showtime?.Price ?? 90000m;
     var seats = Model ?? new List<SeatStatusDto>();
-    int maxCol = seats.Any() ? seats.Max(s => s.ColIndex) : 10;
+    int maxCol = seats.Count == 0 ? 0 : seats.Max(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber[1..]));
     var rowGroups = seats
         .GroupBy(s => s.RowIndex > 0 ? s.RowIndex : (int)s.SeatNumber[0])
         .OrderBy(g => g.Key)
@@ -34,6 +34,10 @@
         .ToList();
     string fallbackPoster = "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=400";
     string posterUrl = string.IsNullOrWhiteSpace(showtime?.MoviePosterUrl) ? fallbackPoster : showtime!.MoviePosterUrl!;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/seat-groups.css" asp-append-version="true" />
 }
 
 <style>
@@ -260,19 +264,6 @@
         border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     }
 
-    .lt-inspector-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 14px;
-        border-radius: 999px;
-        background: var(--lt-surface);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        font-size: 0.8rem;
-        color: #cbd5e1;
-        min-height: 34px;
-    }
-
     .lt-zoom-group {
         display: inline-flex;
         align-items: center;
@@ -315,220 +306,6 @@
     .lt-clear-btn:hover {
         background: rgba(239, 68, 68, 0.22);
         color: #fff;
-    }
-
-    /* ── Guest Quantity Selector (Lotte Step 1A) ── */
-    .lt-qty-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px 16px;
-        padding: 13px 16px;
-        margin-bottom: 18px;
-        border-radius: 14px;
-        background: var(--lt-surface);
-        border: 1px solid rgba(255, 255, 255, 0.09);
-    }
-
-    .lt-qty-info {
-        min-width: 190px;
-    }
-
-    .lt-qty-title {
-        font-family: 'Space Grotesk', sans-serif;
-        font-size: 0.9rem;
-        font-weight: 800;
-        color: #fff;
-        margin: 0 0 2px;
-    }
-
-    .lt-qty-hint {
-        font-size: 0.74rem;
-        color: #94a3b8;
-        margin: 0;
-    }
-
-    .lt-qty-picker {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .lt-guest-pills {
-        display: inline-flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        background: #0d0e12;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 10px;
-        padding: 3px;
-    }
-
-    .lt-guest-btn {
-        min-width: 31px;
-        height: 30px;
-        padding: 0 8px;
-        border: none;
-        border-radius: 7px;
-        background: transparent;
-        color: #cbd5e1;
-        font-family: 'Space Grotesk', sans-serif;
-        font-size: 0.8rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.14s ease;
-    }
-
-    .lt-guest-btn:hover:not(:disabled) {
-        background: rgba(255, 255, 255, 0.09);
-        color: #fff;
-    }
-
-    .lt-guest-btn.is-active {
-        background: var(--lt-red);
-        color: #fff;
-        box-shadow: 0 3px 10px var(--lt-red-glow);
-    }
-
-    .lt-guest-btn:disabled {
-        opacity: 0.28;
-        cursor: not-allowed;
-    }
-
-    .lt-guest-stepper {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: #0d0e12;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 999px;
-        padding: 3px 6px;
-    }
-
-    .lt-step-circle {
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
-        border: none;
-        background: rgba(255, 255, 255, 0.08);
-        color: #fff;
-        font-weight: 800;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: background 0.14s ease;
-    }
-
-    .lt-step-circle:hover:not(:disabled) {
-        background: var(--lt-red);
-    }
-
-    .lt-step-circle:disabled {
-        opacity: 0.3;
-        cursor: not-allowed;
-    }
-
-    .lt-qty-progress {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        padding: 6px 13px;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 700;
-        white-space: nowrap;
-        border: 1px solid transparent;
-    }
-
-    .lt-qty-progress.is-idle {
-        background: rgba(148, 163, 184, 0.12);
-        border-color: rgba(148, 163, 184, 0.25);
-        color: #cbd5e1;
-    }
-
-    .lt-qty-progress.is-partial {
-        background: rgba(245, 185, 66, 0.14);
-        border-color: rgba(245, 185, 66, 0.45);
-        color: #fde68a;
-    }
-
-    .lt-qty-progress.is-complete {
-        background: rgba(34, 197, 94, 0.14);
-        border-color: rgba(34, 197, 94, 0.45);
-        color: #86efac;
-    }
-
-    /* ── Locked Auditorium Overlay ── */
-    .lt-map-shell {
-        position: relative;
-        border-radius: 16px;
-    }
-
-    .lt-map-shell.is-locked {
-        min-height: 240px;
-    }
-
-    .lt-map-shell.is-locked .lt-seat-viewport,
-    .lt-map-shell.is-locked .lt-screen-stage {
-        filter: blur(1.5px);
-        opacity: 0.48;
-        pointer-events: none;
-        user-select: none;
-    }
-
-    .lt-map-lock-overlay {
-        display: none;
-        position: absolute;
-        inset: 0;
-        z-index: 10;
-        border-radius: 16px;
-        background: rgba(13, 14, 18, 0.72);
-        backdrop-filter: blur(4px);
-        -webkit-backdrop-filter: blur(4px);
-        align-items: center;
-        justify-content: center;
-        padding: 18px;
-        text-align: center;
-    }
-
-    .lt-map-shell.is-locked .lt-map-lock-overlay {
-        display: flex;
-    }
-
-    .lt-lock-card {
-        max-width: 440px;
-        width: 100%;
-        padding: 20px 18px;
-        border-radius: 16px;
-        background: rgba(26, 28, 36, 0.96);
-        border: 1px solid rgba(218, 41, 28, 0.45);
-        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
-    }
-
-    .lt-quick-start-btn {
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: rgba(255, 255, 255, 0.06);
-        color: #fff;
-        font-size: 0.8rem;
-        font-weight: 700;
-        padding: 7px 14px;
-        border-radius: 999px;
-        cursor: pointer;
-        transition: all 0.15s ease;
-    }
-
-    .lt-quick-start-btn:hover:not(:disabled) {
-        background: var(--lt-red);
-        border-color: var(--lt-red);
-        transform: translateY(-1px);
-    }
-
-    .lt-quick-start-btn:disabled {
-        opacity: 0.35;
-        cursor: not-allowed;
     }
 
     /* ── Lotte Perspective Screen & Light Beam ── */
@@ -606,12 +383,14 @@
 
     .lt-seat-matrix-wrap {
         display: inline-block;
-        transform-origin: top left;
-        transition: transform 0.16s ease;
+        vertical-align: top;
+        overflow: clip;
     }
 
     .lt-seat-matrix {
-        display: inline-flex;
+        display: flex;
+        width: max-content;
+        transform-origin: top left;
         flex-direction: column;
         gap: 9px;
         align-items: center;
@@ -721,14 +500,6 @@
         border-left-style: dashed;
         border-left-color: rgba(244, 114, 182, 0.45);
         padding-left: 2px;
-    }
-
-    .lt-seat.lt-couple-left.is-pair-hover:not(:disabled),
-    .lt-seat.lt-couple-right.is-pair-hover:not(:disabled) {
-        transform: translateY(-2px);
-        border-color: #f9a8d4;
-        box-shadow: 0 6px 14px rgba(236, 72, 153, 0.35);
-        z-index: 2;
     }
 
     /* Selected State — Lotte Crimson */
@@ -1084,11 +855,6 @@
         .lt-step-sub { display: none; }
         .lt-hall-card, .lt-section-card, .lt-summary-card { padding: 14px 12px; border-radius: 16px; }
         .lt-hero-movie { flex: 1 1 100%; }
-        .lt-inspector-pill { width: 100%; border-radius: 12px; }
-        .lt-qty-bar { padding: 11px 12px; gap: 10px; }
-        .lt-qty-info { min-width: 0; width: 100%; }
-        .lt-qty-picker { width: 100%; justify-content: space-between; }
-        .lt-qty-progress { width: 100%; justify-content: center; white-space: normal; text-align: center; }
         .lt-combo-grid { grid-template-columns: 1fr; gap: 10px; }
         .lt-action-bar { padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
         .lt-action-bar-inner { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -1235,24 +1001,59 @@
             </div>
         }
 
-        <div id="globalSeatNotice" class="alert d-none rounded-4 py-2 px-3 small mb-3" data-persist-alert="true"></div>
 
         <!-- ══════════════════════════════════════════════════════════════════ -->
         <!-- STEP 1: SƠ ĐỒ PHÒNG CHIẾU LOTTE CINEMA                            -->
         <!-- ══════════════════════════════════════════════════════════════════ -->
         <div id="bookingStep1" class="lt-step-panel is-visible">
             <div class="lt-hall-card">
-                <div class="lt-hall-toolbar">
-                    <div class="lt-inspector-pill" id="seatHoverInfo">
-                        <i class="bi bi-info-circle text-info"></i>
-                        <span>Chọn ghế trên sơ đồ • Tối đa <strong>@maxSeats ghế</strong>/đơn</span>
+                <div class="party-picker" id="guestQtyBar">
+                    <div class="party-totals">
+                        <label>Người lớn
+                            <select id="adultCount" aria-label="Số người lớn">
+                                @for (int q = 0; q <= maxSeats; q++)
+                                {
+                                    <option value="@q" disabled="@(q > availableSeatCount)">@q</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Thành viên U22
+                            <select id="u22Count" aria-label="Số thành viên U22" aria-describedby="u22Note">
+                                @for (int q = 0; q <= maxSeats; q++)
+                                {
+                                    <option value="@q" disabled="@(q > availableSeatCount)">@q</option>
+                                }
+                            </select>
+                        </label>
+                        <span class="party-limit">Tối đa <strong>@maxSeats người</strong> mỗi đơn</span>
                     </div>
-
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <button type="button" id="clearAllSeatsBtn" class="lt-clear-btn d-none">
+                    <p id="u22Note" hidden>Vé U22 tính cùng giá theo loại ghế. Vẫn áp dụng giới hạn tuổi của phim.</p>
+                    <div class="party-groups">
+                        <span id="adjacentTitle">Chọn ghế liền nhau</span>
+                        <div class="party-sizes" role="radiogroup" aria-labelledby="adjacentTitle">
+                            @for (int n = 1; n <= 4; n++)
+                            {
+                                <label>
+                                    <input type="radio" name="adjacentCount" value="@n" aria-label="@n ghế liền nhau" disabled />
+                                    <span aria-hidden="true">@n</span>
+                                    <span aria-hidden="true" class="seat-squares">
+                                        @for (int i = 0; i < n; i++) { <i></i> }
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                        <label class="party-single"><input id="singleMode" type="checkbox" disabled /> Chọn từng ghế</label>
+                    </div>
+                </div>
+                <div class="lt-hall-toolbar">
+                    <div class="seat-instructions">
+                        <span id="seatProgressBadge" role="status"></span>
+                        <span id="seatHoverInfo"></span>
+                    </div>
+                    <div class="map-actions">
+                        <button type="button" id="clearAllSeatsBtn" class="lt-clear-btn" disabled>
                             <i class="bi bi-x-circle me-1"></i> Bỏ chọn
                         </button>
-
                         <div class="lt-zoom-group" role="group" aria-label="Phóng to thu nhỏ sơ đồ ghế">
                             <button type="button" class="lt-zoom-btn is-active" data-zoom-mode="fit">Thu vừa</button>
                             <button type="button" class="lt-zoom-btn" data-zoom-mode="100">100%</button>
@@ -1260,63 +1061,8 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- Guest Quantity Selector (Lotte Step 1A) -->
-                <div class="lt-qty-bar" id="guestQtyBar">
-                    <div class="lt-qty-info">
-                        <h2 class="lt-qty-title"><i class="bi bi-people-fill text-danger me-1"></i>Chọn số lượng người xem</h2>
-                        <p class="lt-qty-hint">Tối đa @maxSeats vé/lần đặt</p>
-                    </div>
-
-                    <div class="lt-qty-picker">
-                        <div class="lt-guest-pills" role="group" aria-label="Chọn nhanh số lượng người xem">
-                            @for (int q = 1; q <= maxSeats; q++)
-                            {
-                                <button type="button"
-                                        class="lt-guest-btn"
-                                        data-qty="@q"
-                                        @(q > availableSeatCount ? "disabled" : "")>@q</button>
-                            }
-                        </div>
-
-                        <div class="lt-guest-stepper">
-                            <button type="button" class="lt-step-circle" id="guestQtyMinus" aria-label="Giảm số lượng người" disabled>
-                                <i class="bi bi-dash"></i>
-                            </button>
-                            <span class="text-white fw-bold font-monospace px-1" style="min-width:22px;text-align:center;" id="guestQtyDisplay">0</span>
-                            <button type="button" class="lt-step-circle" id="guestQtyPlus" aria-label="Tăng số lượng người">
-                                <i class="bi bi-plus"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="lt-qty-progress is-idle" id="seatProgressBadge">
-                        <i class="bi bi-info-circle"></i>
-                        <span>Chọn số lượng người để mở sơ đồ</span>
-                    </div>
-                </div>
-
-                <div id="step1ValidationAlert" class="alert alert-warning d-none py-2 px-3 small mb-3" data-persist-alert="true"></div>
-
-                <div class="lt-map-shell is-locked" id="seatMapShell">
-                    <div class="lt-map-lock-overlay" id="seatMapLockOverlay">
-                        <div class="lt-lock-card">
-                            <h3 class="text-white fw-bold mb-1" style="font-size:1.05rem;">Chọn số lượng người xem để mở sơ đồ ghế</h3>
-                            <p class="text-white-50 small mb-3">Chọn nhanh số vé bên dưới hoặc dùng thanh chọn phía trên</p>
-                            <div class="d-flex flex-wrap justify-content-center gap-2">
-                                @for (int q = 1; q <= Math.Min(4, maxSeats); q++)
-                                {
-                                    <button type="button"
-                                            class="lt-quick-start-btn"
-                                            data-quick-qty="@q"
-                                            @(q > availableSeatCount ? "disabled" : "")>
-                                        @q người
-                                    </button>
-                                }
-                            </div>
-                        </div>
-                    </div>
-
+                <div id="step1ValidationAlert" class="alert alert-warning d-none py-2 px-3 small mb-3" role="alert" data-persist-alert="true"></div>
+                <div class="lt-map-shell" id="seatMapShell">
                     <!-- Lotte Perspective Curved Screen & Hall Entry/Exit Markers -->
                     <div class="lt-screen-stage">
                         <div class="lt-hall-markers">
@@ -1330,7 +1076,7 @@
 
                     <div class="lt-seat-viewport" id="seatViewport">
                         <div class="lt-seat-matrix-wrap" id="seatMatrixWrap">
-                            <div class="lt-seat-matrix" id="seatMatrix">
+                            <div class="lt-seat-matrix" id="seatMatrix" inert>
                                 @foreach (var row in rowGroups)
                                 {
                                     var rowOrdered = row.OrderBy(s => s.ColIndex > 0 ? s.ColIndex : int.Parse(s.SeatNumber.Substring(1))).ToList();
@@ -1369,8 +1115,8 @@
                                                     id="seat-btn-@seat.SeatId"
                                                     data-seat-id="@seat.SeatId"
                                                     data-seat-number="@seat.SeatNumber"
-                                                    data-row-index="@seat.RowIndex"
-                                                    data-col-index="@seat.ColIndex"
+                                                    data-row-index="@row.Key"
+                                                    data-col-index="@col"
                                                     data-seat-type="@seat.SeatType"
                                                     data-couple-group="@(seat.CoupleGroupId ?? "")"
                                                     data-seat-status="@seat.Status"
@@ -1576,6 +1322,7 @@
                                  style="background:var(--lt-surface);border:1px solid rgba(255,255,255,0.08);">
                                 <div>
                                     <div class="text-white-50 mb-1">Ghế đã chọn (<span id="step3SeatCount">0</span> ghế)</div>
+                                    <div id="step3Guests" class="text-light mb-1"></div>
                                     <div class="text-white fw-bold fs-6" id="step3SeatNames">—</div>
                                 </div>
                                 <div class="text-end">
@@ -1727,6 +1474,8 @@
     <script src="@("https://cdn.jsdelivr.net/npm/@microsoft/signalr@10.0.11/dist/browser/signalr.min.js")"
             integrity="sha384-N+pL/4qXZHZcvsa6hVMd5/7cdF3lC59ZMNHeQyRo5q9jmC7yw0hcJILPjUDSU7ZS" crossorigin="anonymous"></script>
     <script src="~/js/seat-validator.js" asp-append-version="true"></script>
+    <script src="~/js/seat-groups.js" asp-append-version="true"></script>
+    <script src="~/js/seat-picker.js" asp-append-version="true"></script>
     <script>
         window.addEventListener('pageshow', function (event) {
             if (event.persisted || sessionStorage.getItem('vnpay_redirecting') === 'true') {
@@ -1740,12 +1489,11 @@
             var maxSeats = @maxSeats;
             var holdMinutes = @holdMinutes;
             var needsAgeConfirm = @(needsAgeConfirm.ToString().ToLower());
-            var defaultInspectorHtml = '<i class="bi bi-info-circle text-info"></i><span>Chọn ghế trên sơ đồ • Tối đa <strong>' + maxSeats + ' ghế</strong>/đơn</span>';
 
             var currentStep = 1;
             var zoomMode = 'fit';
-            var targetSeatCount = 0;
-            var selectedIds = new Set();
+            const selection = new CinemaSeatGroups(collectSeatsData(), maxSeats);
+            const picker = mountSeatPicker(selection, updateUI);
             var comboCounts = {};
             var isSubmitting = false;
 
@@ -1755,13 +1503,6 @@
                 3: document.getElementById('bookingStep3')
             };
             var stepperBtns = Array.from(document.querySelectorAll('#bookingStepper .lt-step-btn'));
-            var guestQtyBtns = Array.from(document.querySelectorAll('#guestQtyBar .lt-guest-btn'));
-            var quickStartBtns = Array.from(document.querySelectorAll('#seatMapLockOverlay [data-quick-qty]'));
-            var guestQtyMinus = document.getElementById('guestQtyMinus');
-            var guestQtyPlus = document.getElementById('guestQtyPlus');
-            var guestQtyDisplay = document.getElementById('guestQtyDisplay');
-            var seatProgressBadge = document.getElementById('seatProgressBadge');
-            var seatMapShell = document.getElementById('seatMapShell');
             var actionBar = document.getElementById('bookingActionBar');
             var barDetailTitle = document.getElementById('barDetailTitle');
             var barSelectedChips = document.getElementById('barSelectedChips');
@@ -1774,11 +1515,7 @@
             var barNextText = document.getElementById('barNextText');
 
             var step1ValidationAlert = document.getElementById('step1ValidationAlert');
-            var globalSeatNotice = document.getElementById('globalSeatNotice');
             var step3Feedback = document.getElementById('step3Feedback');
-            var seatHoverInfo = document.getElementById('seatHoverInfo');
-            var availableCounter = document.getElementById('availableSeatsCounter');
-            var clearAllSeatsBtn = document.getElementById('clearAllSeatsBtn');
 
             var seatViewport = document.getElementById('seatViewport');
             var seatMatrixWrap = document.getElementById('seatMatrixWrap');
@@ -1809,130 +1546,17 @@
                 }
             }
 
-            function getAvailableSeatCount() {
-                return document.querySelectorAll('.lt-seat[data-seat-state="Available"]').length;
-            }
-
-            function refreshAvailableCounter() {
-                if (!availableCounter) return;
-                availableCounter.textContent = String(getAvailableSeatCount());
-            }
-
-            function getMaxAllowedGuests() {
-                var avail = getAvailableSeatCount();
-                return Math.min(maxSeats, avail);
-            }
-
-            function syncGuestQtyControls() {
-                var avail = getAvailableSeatCount();
-                var maxAllowed = getMaxAllowedGuests();
-
-                guestQtyBtns.forEach(function (btn) {
-                    var q = parseInt(btn.getAttribute('data-qty') || '0', 10);
-                    btn.classList.toggle('is-active', targetSeatCount === q);
-                    btn.disabled = q > avail;
-                });
-
-                quickStartBtns.forEach(function (btn) {
-                    var q = parseInt(btn.getAttribute('data-quick-qty') || '0', 10);
-                    btn.disabled = q > avail;
-                });
-
-                if (guestQtyDisplay) {
-                    guestQtyDisplay.textContent = String(targetSeatCount);
-                }
-                if (guestQtyMinus) {
-                    guestQtyMinus.disabled = targetSeatCount <= 0;
-                }
-                if (guestQtyPlus) {
-                    guestQtyPlus.disabled = targetSeatCount >= maxAllowed;
-                }
-                if (seatMapShell) {
-                    seatMapShell.classList.toggle('is-locked', targetSeatCount === 0);
-                }
-            }
-
-            function setTargetSeatCount(newQty) {
-                var maxAllowed = getMaxAllowedGuests();
-                var clamped = Math.max(0, Math.min(maxAllowed, parseInt(newQty || '0', 10)));
-                if (clamped === targetSeatCount) return;
-
-                var resetMessage = null;
-                if (selectedIds.size > clamped) {
-                    selectedIds.clear();
-                    document.querySelectorAll('.lt-seat.seat-selected').forEach(function (b) {
-                        b.classList.remove('seat-selected');
-                    });
-                    if (clamped > 0) {
-                        resetMessage = 'Đã đặt lại các ghế đã chọn để khớp với số lượng ' + clamped + ' người.';
-                    }
-                }
-
-                targetSeatCount = clamped;
-                syncGuestQtyControls();
-                updateUI();
-
-                if (step1ValidationAlert && resetMessage) {
-                    step1ValidationAlert.classList.remove('d-none');
-                    step1ValidationAlert.textContent = resetMessage;
-                }
-            }
-
-            guestQtyBtns.forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    if (btn.disabled) return;
-                    setTargetSeatCount(parseInt(btn.getAttribute('data-qty') || '0', 10));
-                });
-            });
-
-            quickStartBtns.forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    if (btn.disabled) return;
-                    setTargetSeatCount(parseInt(btn.getAttribute('data-quick-qty') || '0', 10));
-                });
-            });
-
-            if (guestQtyMinus) {
-                guestQtyMinus.addEventListener('click', function () {
-                    if (guestQtyMinus.disabled) return;
-                    setTargetSeatCount(targetSeatCount - 1);
-                });
-            }
-
-            if (guestQtyPlus) {
-                guestQtyPlus.addEventListener('click', function () {
-                    if (guestQtyPlus.disabled) return;
-                    setTargetSeatCount(targetSeatCount + 1);
-                });
-            }
-
             // Responsive Seat Map Auto-Fit & Zoom Scale
             function applySeatMatrixScale() {
-                if (!seatViewport || !seatMatrixWrap || !seatMatrix) return;
-                seatMatrixWrap.style.transform = '';
-                seatMatrixWrap.style.height = '';
-                seatMatrixWrap.style.width = '';
-
-                var natW = seatMatrix.scrollWidth;
-                var natH = seatMatrix.scrollHeight;
-
-                if (zoomMode === '125') {
-                    seatMatrixWrap.style.transform = 'scale(1.25)';
-                    seatMatrixWrap.style.width = Math.ceil(natW * 1.25) + 'px';
-                    seatMatrixWrap.style.height = Math.ceil(natH * 1.25) + 'px';
-                    return;
-                }
-                if (zoomMode === '100') {
-                    return;
-                }
-
-                var availW = Math.max(240, seatViewport.clientWidth - 8);
-                if (natW > availW) {
-                    var scale = Math.max(0.42, availW / natW);
-                    seatMatrixWrap.style.transform = 'scale(' + scale.toFixed(4) + ')';
-                    seatMatrixWrap.style.width = natW + 'px';
-                    seatMatrixWrap.style.height = Math.ceil(natH * scale) + 'px';
-                }
+                if (!seatViewport.clientWidth || !seatMatrix.offsetWidth) return;
+                // Scale the seats once. The wrapper reserves exactly the visible area for scrolling.
+                const width = seatMatrix.offsetWidth;
+                const height = seatMatrix.offsetHeight;
+                const fit = Math.min(1, Math.max(0.42, (seatViewport.clientWidth - 8) / width));
+                const scale = zoomMode === 'fit' ? fit : zoomMode === '125' ? 1.25 : 1;
+                seatMatrix.style.transform = 'scale(' + scale + ')';
+                seatMatrixWrap.style.width = Math.ceil(width * scale) + 'px';
+                seatMatrixWrap.style.height = Math.ceil(height * scale) + 'px';
             }
 
             zoomBtns.forEach(function (btn) {
@@ -2009,48 +1633,9 @@
                 });
             }
 
-            function deselectSeatOrPair(seatId) {
-                var btn = document.getElementById('seat-btn-' + seatId);
-                var grp = btn ? btn.getAttribute('data-couple-group') : '';
-                if (grp) {
-                    document.querySelectorAll('.lt-seat[data-couple-group="' + grp + '"]').forEach(function (b) {
-                        selectedIds.delete(parseInt(b.getAttribute('data-seat-id'), 10));
-                        b.classList.remove('seat-selected');
-                    });
-                } else {
-                    selectedIds.delete(seatId);
-                    if (btn) btn.classList.remove('seat-selected');
-                }
-                updateUI();
-            }
-
-            function renderSelectedChips(chosen) {
-                if (!barSelectedChips) return;
-                barSelectedChips.innerHTML = '';
-                var seenGroups = new Set();
-
-                chosen.forEach(function (s) {
-                    if (s.coupleGroupId && seenGroups.has(s.coupleGroupId)) return;
-                    var label = s.seatNumber;
-                    if (s.coupleGroupId) {
-                        seenGroups.add(s.coupleGroupId);
-                        var pairSeats = chosen.filter(function (x) { return x.coupleGroupId === s.coupleGroupId; });
-                        label = pairSeats.map(function (x) { return x.seatNumber; }).join(' + ');
-                    }
-                    var chip = document.createElement('button');
-                    chip.type = 'button';
-                    chip.className = 'lt-seat-chip';
-                    chip.setAttribute('aria-label', 'Bỏ chọn ghế ' + label);
-                    chip.innerHTML = '<span>' + label + '</span><i class="bi bi-x"></i>';
-                    chip.addEventListener('click', function () {
-                        deselectSeatOrPair(s.seatId);
-                    });
-                    barSelectedChips.appendChild(chip);
-                });
-            }
-
             function getValidationState() {
-                var allSeats = collectSeatsData();
+                var allSeats = selection.seats;
+                var selectedIds = selection.ids;
                 var chosen = allSeats.filter(function (s) { return selectedIds.has(s.seatId); });
                 var validation = chosen.length > 0
                     ? window.CinemaSeatValidator.validate(allSeats, selectedIds, {
@@ -2058,12 +1643,12 @@
                         maxSeats: maxSeats
                     })
                     : { isValid: false, errorMessage: null, offendingSeatIds: [] };
-                return { allSeats: allSeats, chosen: chosen, validation: validation };
+                return { selectedIds, chosen, validation };
             }
 
             function goToStep(targetStep) {
                 var state = getValidationState();
-                var countMatched = targetSeatCount > 0 && state.chosen.length === targetSeatCount;
+                var countMatched = selection.target > 0 && state.chosen.length === selection.target;
                 if (targetStep > 1 && (!countMatched || !state.validation.isValid)) {
                     targetStep = 1;
                 }
@@ -2100,26 +1685,22 @@
                     ? combos.map(function (c) { return c.name + ' x' + c.quantity; }).join(', ')
                     : 'Không chọn combo';
 
-                if (clearAllSeatsBtn) {
-                    clearAllSeatsBtn.classList.toggle('d-none', chosen.length === 0);
-                }
-
-                if (vnpaySeatIdsInput) vnpaySeatIdsInput.value = Array.from(selectedIds).join(',');
+                if (vnpaySeatIdsInput) vnpaySeatIdsInput.value = Array.from(state.selectedIds).join(',');
                 if (vnpayCombosJsonInput) {
                     vnpayCombosJsonInput.value = JSON.stringify(combos.map(function (c) {
                         return { comboItemId: c.comboItemId, quantity: c.quantity };
                     }));
                 }
 
-                var countMatched = targetSeatCount > 0 && chosen.length === targetSeatCount;
+                var countMatched = selection.target > 0 && chosen.length === selection.target;
                 var seatStepOk = countMatched && validation.isValid;
 
                 var s1Sub = document.getElementById('step1MetaSub');
                 var s2Sub = document.getElementById('step2MetaSub');
                 var s3Sub = document.getElementById('step3MetaSub');
                 if (s1Sub) {
-                    if (targetSeatCount > 0) {
-                        s1Sub.textContent = chosen.length + '/' + targetSeatCount + ' ghế' + (chosen.length ? (': ' + seatNames) : '');
+                    if (selection.target > 0) {
+                        s1Sub.textContent = chosen.length + '/' + selection.target + ' ghế' + (chosen.length ? (': ' + seatNames) : '');
                     } else {
                         s1Sub.textContent = chosen.length ? (chosen.length + ' ghế: ' + seatNames) : 'Chạm để chọn vị trí';
                     }
@@ -2127,21 +1708,7 @@
                 if (s2Sub) s2Sub.textContent = combos.length ? (combos.reduce(function (a, b) { return a + b.quantity; }, 0) + ' món (' + formatVnd(comboTotal) + ')') : 'Bỏ qua hoặc chọn thêm';
                 if (s3Sub) s3Sub.textContent = chosen.length ? formatVnd(grandTotal) : ('Giữ vé ' + holdMinutes + ' phút');
 
-                if (seatProgressBadge) {
-                    seatProgressBadge.classList.remove('is-idle', 'is-partial', 'is-complete');
-                    if (targetSeatCount === 0) {
-                        seatProgressBadge.classList.add('is-idle');
-                        seatProgressBadge.innerHTML = '<i class="bi bi-info-circle"></i><span>Chọn số lượng người để mở sơ đồ</span>';
-                    } else if (chosen.length < targetSeatCount) {
-                        seatProgressBadge.classList.add('is-partial');
-                        seatProgressBadge.innerHTML = '<i class="bi bi-hourglass-split"></i><span>Đã chọn ' + chosen.length + ' / ' + targetSeatCount + ' ghế (còn ' + (targetSeatCount - chosen.length) + ')</span>';
-                    } else {
-                        seatProgressBadge.classList.add('is-complete');
-                        seatProgressBadge.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>Đã chọn đủ ' + chosen.length + ' / ' + targetSeatCount + ' ghế</span>';
-                    }
-                }
-
-                syncGuestQtyControls();
+                picker.render();
 
                 stepperBtns.forEach(function (btn) {
                     var s = parseInt(btn.getAttribute('data-step-target'), 10);
@@ -2150,7 +1717,7 @@
                     btn.disabled = (s > 1 && !seatStepOk);
                 });
 
-                if (chosen.length === 0) {
+                if (chosen.length === 0 || selection.remaining > 0) {
                     if (step1ValidationAlert) step1ValidationAlert.classList.add('d-none');
                 } else if (!validation.isValid) {
                     if (step1ValidationAlert) {
@@ -2183,17 +1750,16 @@
 
                 if (currentStep === 1) {
                     if (barDetailTitle) {
-                        barDetailTitle.textContent = 'Ghế đã chọn (' + chosen.length + '/' + targetSeatCount + ' ghế)';
+                        barDetailTitle.textContent = 'Ghế đã chọn (' + chosen.length + '/' + selection.target + ' ghế)';
                     }
-                    renderSelectedChips(chosen);
                     if (barSelectedChips) barSelectedChips.classList.remove('d-none');
                     if (barDetailValue) barDetailValue.classList.add('d-none');
                     if (barSubtotalCaption) barSubtotalCaption.textContent = 'Tạm tính tiền vé';
                     if (barTotalPrice) barTotalPrice.textContent = formatVnd(seatTotal);
                     if (barBackBtn) barBackBtn.classList.add('d-none');
                     if (barNextText) {
-                        barNextText.textContent = (chosen.length < targetSeatCount)
-                            ? ('Chọn thêm ' + (targetSeatCount - chosen.length) + ' ghế')
+                        barNextText.textContent = (chosen.length < selection.target)
+                            ? ('Chọn thêm ' + (selection.target - chosen.length) + ' ghế')
                             : 'Tiếp tục';
                     }
                     if (barNextBtn) barNextBtn.disabled = !seatStepOk;
@@ -2230,98 +1796,11 @@
                 }
             }
 
-            if (clearAllSeatsBtn) {
-                clearAllSeatsBtn.addEventListener('click', function () {
-                    selectedIds.clear();
-                    document.querySelectorAll('.lt-seat.seat-selected').forEach(function (b) {
-                        b.classList.remove('seat-selected');
-                    });
-                    updateUI();
-                });
-            }
-
             stepperBtns.forEach(function (btn) {
                 btn.addEventListener('click', function () {
                     if (btn.disabled) return;
                     var target = parseInt(btn.getAttribute('data-step-target'), 10);
                     goToStep(target);
-                });
-            });
-
-            // Hover / focus / tap seat inspector + Couple pair synchronized hover
-            function showSeatInspector(btn) {
-                if (!seatHoverInfo) return;
-                var num = btn.getAttribute('data-seat-number') || '';
-                var type = btn.getAttribute('data-seat-type') || 'Standard';
-                var price = parseFloat(btn.getAttribute('data-seat-price') || '0');
-                var state = btn.getAttribute('data-seat-state') || 'Available';
-                var stateTag = state === 'Booked' ? ' • Đã đặt' : (state === 'Pending' ? ' • Đang giữ' : (state === 'Maintenance' ? ' • Bảo trì' : ''));
-                var label = type === 'Couple' ? ('Ghế Đôi ' + num + ' (chọn theo cặp)') : ('Ghế ' + num + ' (' + type + ')');
-                seatHoverInfo.innerHTML = '<i class="bi bi-ticket-perforated-fill text-danger"></i><span><strong class="text-white">' + label + '</strong> — <strong class="text-warning">' + formatVnd(price) + '</strong>' + stateTag + '</span>';
-            }
-
-            document.querySelectorAll('.lt-seat').forEach(function (btn) {
-                btn.addEventListener('mouseenter', function () {
-                    showSeatInspector(btn);
-                    var grp = btn.getAttribute('data-couple-group');
-                    if (grp) {
-                        document.querySelectorAll('.lt-seat[data-couple-group="' + grp + '"]').forEach(function (b) {
-                            b.classList.add('is-pair-hover');
-                        });
-                    }
-                });
-
-                btn.addEventListener('mouseleave', function () {
-                    var grp = btn.getAttribute('data-couple-group');
-                    if (grp) {
-                        document.querySelectorAll('.lt-seat[data-couple-group="' + grp + '"]').forEach(function (b) {
-                            b.classList.remove('is-pair-hover');
-                        });
-                    }
-                    if (seatHoverInfo) seatHoverInfo.innerHTML = defaultInspectorHtml;
-                });
-
-                btn.addEventListener('click', function () {
-                    if (btn.disabled) return;
-                    if (targetSeatCount === 0) return;
-                    showSeatInspector(btn);
-                    if (globalSeatNotice) globalSeatNotice.classList.add('d-none');
-
-                    var sid = parseInt(btn.getAttribute('data-seat-id'), 10);
-                    var coupleGrp = btn.getAttribute('data-couple-group');
-                    var targetBtns = [btn];
-
-                    if (coupleGrp) {
-                        targetBtns = Array.from(document.querySelectorAll('.lt-seat[data-couple-group="' + coupleGrp + '"]'));
-                        if (targetBtns.some(function (b) { return b.disabled; })) return;
-                    }
-
-                    var removing = selectedIds.has(sid);
-                    if (!removing && selectedIds.size + targetBtns.length > targetSeatCount) {
-                        if (step1ValidationAlert) {
-                            step1ValidationAlert.classList.remove('d-none');
-                            if (coupleGrp && targetSeatCount < 2) {
-                                step1ValidationAlert.textContent = 'Ghế Đôi gồm 2 chỗ ngồi. Vui lòng chọn từ 2 người trở lên hoặc chọn ghế đơn (Thường / VIP).';
-                            } else if (coupleGrp) {
-                                step1ValidationAlert.textContent = 'Bạn chỉ còn ' + (targetSeatCount - selectedIds.size) + ' ghế cần chọn (' + selectedIds.size + '/' + targetSeatCount + '). Ghế Đôi cần chọn cả cặp 2 chỗ.';
-                            } else {
-                                step1ValidationAlert.textContent = 'Bạn đã chọn đủ ' + targetSeatCount + '/' + targetSeatCount + ' ghế. Bấm vào ghế đang chọn để bỏ bớt, hoặc tăng số lượng người ở trên.';
-                            }
-                        }
-                        return;
-                    }
-
-                    targetBtns.forEach(function (b) {
-                        var id = parseInt(b.getAttribute('data-seat-id'), 10);
-                        if (removing) {
-                            selectedIds.delete(id);
-                            b.classList.remove('seat-selected');
-                        } else {
-                            selectedIds.add(id);
-                            b.classList.add('seat-selected');
-                        }
-                    });
-                    updateUI();
                 });
             });
 
@@ -2402,7 +1881,7 @@
             if (step3BackBtn) step3BackBtn.addEventListener('click', function () { goToStep(2); });
 
             function processCheckout() {
-                if (selectedIds.size === 0 || isSubmitting) return;
+                if (isSubmitting || !selection.target || selection.remaining || !getValidationState().validation.isValid) return;
 
                 if (needsAgeConfirm && ageCheckbox && !ageCheckbox.checked) {
                     if (step3Feedback) {
@@ -2433,57 +1912,27 @@
 
                 conn.on('SeatsUpdated', function (payload) {
                     if (!payload || payload.showtimeId !== showtimeId) return;
-                    var lostSelectedSeats = false;
-
-                    (payload.seatIds || []).forEach(function (id) {
-                        var btn = document.getElementById('seat-btn-' + id);
-                        if (!btn) return;
-                        btn.setAttribute('data-seat-state', payload.seatState);
-                        btn.classList.remove('seat-booked', 'seat-pending', 'seat-maintenance');
-
-                        if (payload.seatState === 'Available') {
-                            if (btn.getAttribute('data-seat-status') === 'Active') {
-                                btn.disabled = false;
-                            }
-                            renderSeatInner(btn, btn.getAttribute('data-seat-status') === 'Maintenance' ? 'Maintenance' : 'Available');
-                        } else if (payload.seatState === 'Pending') {
-                            btn.classList.add('seat-pending');
-                            btn.disabled = true;
-                            renderSeatInner(btn, 'Pending');
-                            if (selectedIds.has(id)) {
-                                selectedIds.delete(id);
-                                btn.classList.remove('seat-selected');
-                                lostSelectedSeats = true;
-                            }
-                        } else if (payload.seatState === 'Booked') {
-                            btn.classList.add('seat-booked');
-                            btn.disabled = true;
-                            renderSeatInner(btn, 'Booked');
-                            if (selectedIds.has(id)) {
-                                selectedIds.delete(id);
-                                btn.classList.remove('seat-selected');
-                                lostSelectedSeats = true;
-                            }
-                        }
-                    });
-
-                    refreshAvailableCounter();
-                    if (selectedIds.size === 0 && targetSeatCount > getAvailableSeatCount()) {
-                        targetSeatCount = getAvailableSeatCount();
+                    const changed = (payload.seatIds || []).map(Number);
+                    const lostBlock = selection.updateAvailability(changed, payload.seatState);
+                    for (const id of changed) {
+                        const seat = selection.byId.get(id);
+                        if (!seat) continue;
+                        const btn = seat.el;
+                        btn.dataset.seatState = seat.seatState;
+                        btn.disabled = seat.isBooked;
+                        btn.classList.toggle('seat-booked', seat.seatState === 'Booked');
+                        btn.classList.toggle('seat-pending', seat.seatState === 'Pending');
+                        btn.classList.toggle('seat-maintenance', seat.seatState === 'Maintenance');
+                        renderSeatInner(btn, seat.seatState);
+                        btn.setAttribute('aria-label', 'Ghế ' + seat.seatNumber + ', ' + seat.seatType + ', ' +
+                            formatVnd(seat.price) + ' (' + seat.seatState + ')');
                     }
-                    syncGuestQtyControls();
-
-                    if (lostSelectedSeats) {
-                        if (globalSeatNotice) {
-                            globalSeatNotice.className = 'alert alert-danger rounded-4 py-2 px-3 small mb-3';
-                            globalSeatNotice.textContent = 'Một số ghế bạn vừa chọn đã có khách khác giữ/đặt trước. Hệ thống đã đưa bạn về Bước 1 để chọn lại ghế.';
-                        }
-                        if (currentStep > 1) {
-                            goToStep(1);
-                            return;
-                        }
+                    const invalid = currentStep > 1 && !getValidationState().validation.isValid;
+                    if (currentStep > 1 && (lostBlock || invalid)) goToStep(1);
+                    else updateUI();
+                    if (lostBlock) {
+                        picker.warn('Một ghế trong nhóm vừa được khách khác giữ hoặc đặt. Hãy chọn lại nhóm này.');
                     }
-                    updateUI();
                 });
 
                 conn.on('RoomLayoutChanged', function (payload) {
@@ -2492,9 +1941,9 @@
                     }
                 });
 
-                conn.start().then(function () {
-                    conn.invoke('JoinShowtime', showtimeId);
-                }).catch(function () { });
+                const joinShowtime = () => conn.invoke('JoinShowtime', showtimeId);
+                conn.onreconnected(joinShowtime);
+                conn.start().then(joinShowtime).catch(function () { });
             }
 
             applySeatMatrixScale();
