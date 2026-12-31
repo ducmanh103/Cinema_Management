@@ -1078,7 +1078,7 @@
         .lt-hero-bar { padding: 12px 14px; border-radius: 14px; }
         .lt-hero-poster { width: 44px; height: 62px; }
         .lt-stepper { gap: 6px; }
-        .lt-step-btn { padding: 9px 10px; gap: 7px; border-radius: 12px; }
+        .lt-step-btn { padding: 9px 6px; gap: 6px; justify-content: center; border-radius: 12px; }
         .lt-step-num { width: 25px; height: 25px; font-size: 0.76rem; }
         .lt-step-label { font-size: 0.76rem; }
         .lt-step-sub { display: none; }
@@ -1099,9 +1099,12 @@
         #chatbot-trigger { display: none !important; }
     }
 
+    @@media (max-width: 575.98px) {
+        .lt-step-btn { padding: 7px 2px; gap: 5px; flex-direction: column; }
+        .lt-step-label { font-size: 0.7rem; letter-spacing: 0; white-space: normal; text-align: center; }
+    }
+
     @@media (max-width: 479.98px) {
-        .lt-step-btn { padding: 8px 6px; gap: 5px; }
-        .lt-step-label { font-size: 0.7rem; }
         .lt-screen-label { letter-spacing: 0.14em; font-size: 0.65rem; }
         .lt-row-label { width: 18px; font-size: 0.68rem; }
         .lt-aisle-gap { width: 14px; height: 30px; }
@@ -1721,7 +1724,7 @@
 </div>
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@10.0.11/dist/browser/signalr.min.js"
+    <script src="@("https://cdn.jsdelivr.net/npm/@microsoft/signalr@10.0.11/dist/browser/signalr.min.js")"
             integrity="sha384-N+pL/4qXZHZcvsa6hVMd5/7cdF3lC59ZMNHeQyRo5q9jmC7yw0hcJILPjUDSU7ZS" crossorigin="anonymous"></script>
     <script src="~/js/seat-validator.js" asp-append-version="true"></script>
     <script>
