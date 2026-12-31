@@ -5,7 +5,7 @@
 (function () {
     'use strict';
 
-    const prefersReducedMotion = false;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     document.addEventListener('DOMContentLoaded', function () {
         initStaggerGroups();

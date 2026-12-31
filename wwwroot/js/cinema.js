@@ -1,5 +1,21 @@
 (() => {
     'use strict';
+    document.querySelectorAll('.film-art img,.guide-poster img,.film-cover,.marquee-image,.film-backdrop,.home-news img,.nw-article-img,.sales-chart img,.lt-hero-poster').forEach(image => {
+        function finish() {
+            image.classList.remove('art-loading');
+            if (!image.naturalWidth) {
+                image.classList.add('art-missing');
+                image.src = '/img/film-placeholder.svg';
+            }
+        }
+        if (image.complete) finish();
+        else {
+            image.classList.add('art-loading');
+            image.addEventListener('load', finish, {once:true});
+            image.addEventListener('error', finish, {once:true});
+        }
+    });
+
     const modal = document.querySelector('#filmTrailer');
     if (modal) {
         const player = modal.querySelector('iframe');
