@@ -98,16 +98,22 @@ Xem tên biến trong [.env.example](.env.example). Chỉ điền thông tin c�
 
 | Chức năng | Cấu hình |
 | --- | --- |
-| Thanh toán thử | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` của môi trường sandbox |
+| Thanh toán thử | `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` và `VNPAY_URL` theo email cấp tài khoản Sandbox cho website |
 | Email vé, OTP và khôi phục mật khẩu | Nhóm `SMTP_*` |
 | MFA và cảnh báo quản trị | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALERT_CHAT_ID` |
 | Đăng nhập Google và xác minh biểu mẫu | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY` |
 | Trợ lý tư vấn phim | `GEMINI_API_KEY`, `GEMINI_MODEL` |
 | Lưu ảnh phim | `CLOUDINARY_URL` hoặc thư mục `wwwroot/uploads` |
 
+### Kết nối VNPay Sandbox
+
+Đăng ký IPN tại `https://cinemahubvn.io.vn/Payment/VnpayIpn` để VNPay gửi kết quả đến máy chủ. Khi chạy trên tên miền khác, thay phần tên miền bằng địa chỉ HTTPS công khai của website đó. Ứng dụng tự tạo đường dẫn trả khách về `/Payment/VnpayReturn` từ địa chỉ truy cập. Chỉ đặt `VNPAY_RETURN_URL` khi cần chỉ định địa chỉ đầy đủ.
+
+Lưu thông tin kết nối trong `.env.prod` đã được Git bỏ qua. Ứng dụng kiểm tra cấu hình trước khi giữ ghế và không dùng mã mẫu thay thế. Mỗi lần đổi cấu hình trên VPS cần tạo lại container `web_app` để nhận biến môi trường mới.
+
 ## Kiểm thử
 
-Bộ kiểm thử offline chạy độc lập với PostgreSQL và các dịch vụ bên ngoài. **31 ca** bao gồm luật chọn ghế, tính giá, QR, VNPay, email, CSV, mã hóa dữ liệu và lưu ảnh.
+Bộ kiểm thử offline chạy độc lập với PostgreSQL và các dịch vụ bên ngoài. **33 ca** bao gồm luật chọn ghế, tính giá, QR, VNPay, email, CSV, mã hóa dữ liệu và lưu ảnh.
 
 ```bash
 dotnet run --project Tests/CinemaManagement.Tests -c Release
