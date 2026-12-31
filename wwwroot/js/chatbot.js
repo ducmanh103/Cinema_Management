@@ -85,7 +85,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Khởi động chatbot, load lịch sử hoặc hiển thị tin chào mừng
     function initChatbot() {
-        const savedHistory = sessionStorage.getItem("cinema_chat_history");
+        let savedHistory;
+        try { savedHistory = sessionStorage.getItem("cinema_chat_history"); } catch { /* Session-only chat. */ }
         if (savedHistory) {
             try {
                 chatHistory = JSON.parse(savedHistory);
@@ -102,13 +103,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Hiển thị tin chào mừng mặc định
     function showWelcomeMessage() {
-        const welcomeText = "Xin chào! Tôi là **CinemaHub Assistant** - trợ lý ảo trực tuyến của bạn.\n\nTôi có thể giúp bạn nhanh các thông tin sau:\n- [Xem các phim đang chiếu tại rạp](query:phim đang chiếu)\n- [Xem lịch chiếu hôm nay](query:lịch chiếu hôm nay)\n- [Xem giá vé & liên hệ hotline](query:giá vé)\n- [Xem hướng dẫn đặt vé online](query:đặt vé)\n\nBạn cần mình hỗ trợ thông tin gì thế?";
+        const welcomeText = "Bạn muốn tìm gì?\n- [Phim đang chiếu](query:phim đang chiếu)\n- [Lịch chiếu hôm nay](query:lịch chiếu hôm nay)\n- [Giá vé và liên hệ](query:giá vé)\n- [Hướng dẫn đặt vé](query:đặt vé)";
         addMessageToChat("bot", welcomeText, false);
     }
 
     // Toggle đóng mở khung chat
     function openChatPanel(prefillOrSendPrompt) {
         if (!panel) return;
+        panel.inert = false;
+        triggerBtn?.setAttribute("aria-expanded", "true");
+        mobileDockChatBtn?.setAttribute("aria-expanded", "true");
         panel.classList.add("active");
         if (backdrop) backdrop.classList.add("active");
         if (triggerBtn) {
@@ -118,7 +122,9 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         if (mobileDockChatBtn) mobileDockChatBtn.classList.add("active");
         setTimeout(() => {
+            if (panel.inert) return;
             if (chatInput && window.innerWidth >= 992) chatInput.focus();
+            else closeBtn?.focus({preventScroll: true});
             scrollToBottom();
         }, 120);
 
@@ -129,6 +135,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function closeChatPanel() {
         if (!panel) return;
+        if (panel.contains(document.activeElement)) {
+            const trigger = window.innerWidth >= 992 ? triggerBtn : mobileDockChatBtn;
+            trigger?.focus({preventScroll: true});
+        }
+        panel.inert = true;
+        triggerBtn?.setAttribute("aria-expanded", "false");
+        mobileDockChatBtn?.setAttribute("aria-expanded", "false");
         panel.classList.remove("active");
         if (backdrop) backdrop.classList.remove("active");
         if (triggerBtn) {
@@ -166,7 +179,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // Xóa lịch sử trò chuyện
     function clearChatHistory() {
         chatHistory = [];
-        sessionStorage.removeItem("cinema_chat_history");
+        try { sessionStorage.removeItem("cinema_chat_history"); } catch { /* Storage unavailable. */ }
         chatBody.innerHTML = "";
         showWelcomeMessage();
     }
@@ -230,7 +243,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 userBookings: userBookings
             });
             if (chatHistory.length > 20) chatHistory.shift();
-            sessionStorage.setItem("cinema_chat_history", JSON.stringify(chatHistory));
+            try { sessionStorage.setItem("cinema_chat_history", JSON.stringify(chatHistory)); } catch { /* Keep in memory. */ }
         }
 
         // Tạo phần tử tin nhắn cha
@@ -270,20 +283,22 @@ document.addEventListener("DOMContentLoaded", function () {
                 const card = document.createElement("div");
                 card.className = "chatbot-movie-card";
                 
-                const posterUrl = esc(movie.posterUrl || "/img/placeholder.jpg");
+                const posterUrl = esc(movie.posterUrl || "/img/film-placeholder.svg");
                 const safeTitle = esc(movie.title);
                 const genresText = esc(movie.genres && movie.genres.length > 0 ? movie.genres.join(", ") : "Chưa phân loại");
                 const safeDuration = esc(movie.duration);
                 const safeMovieId = encodeURIComponent(movie.movieId);
                 
                 card.innerHTML = `
-                    <img class="chatbot-movie-poster" src="${posterUrl}" alt="${safeTitle}" onerror="this.src='/img/placeholder.jpg'" />
+                    <img class="chatbot-movie-poster" src="${posterUrl}" alt="${safeTitle}" />
                     <div class="chatbot-movie-info">
                         <div class="chatbot-movie-title" title="${safeTitle}">${safeTitle}</div>
                         <div class="chatbot-movie-meta">${safeDuration}m | ${genresText}</div>
                         <a href="/Movies/Details/${safeMovieId}" class="chatbot-movie-btn">Đặt vé</a>
                     </div>
                 `;
+                const poster = card.querySelector("img");
+                poster.addEventListener("error", () => { poster.src = "/img/film-placeholder.svg"; }, {once:true});
                 carousel.appendChild(card);
             });
             
@@ -465,7 +480,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Tự động cuộn xuống cuối khung chat
     function scrollToBottom() {
-        chatBody.scrollTop = chatBody.scrollHeight;
+        chatBody.scrollTop = chatHistory.length ? chatBody.scrollHeight : 0;
     }
 
     // Hàm chuyển đổi định dạng Markdown đơn giản sang HTML

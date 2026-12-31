@@ -531,7 +531,7 @@
                     <span>Tài khoản</span>
                 </a>
             }
-            <button type="button" id="mobileDockChatBtn" class="ch-dock-item" aria-label="Mở Hỗ trợ đặt vé">
+            <button type="button" id="mobileDockChatBtn" aria-controls="chatbot-panel" aria-expanded="false" class="ch-dock-item" aria-label="Mở Hỗ trợ đặt vé">
                 <i class="bi bi-chat-dots-fill text-warning" aria-hidden="true"></i>
                 <span>Hỗ trợ</span>
             </button>
@@ -558,13 +558,13 @@
     <!-- Customer Support & Quick Showtime Assistant -->
     <div id="chatbot-backdrop" class="chatbot-backdrop" aria-hidden="true"></div>
 
-    <button id="chatbot-trigger" type="button" title="Hỗ trợ tìm suất chiếu & đặt vé" aria-label="Mở hộp thoại hỗ trợ đặt vé">
+    <button id="chatbot-trigger" type="button" aria-controls="chatbot-panel" aria-expanded="false" title="Hỗ trợ tìm suất chiếu & đặt vé" aria-label="Mở hộp thoại hỗ trợ đặt vé">
         <span class="chatbot-trigger-dot"></span>
         <i class="bi bi-chat-dots-fill"></i>
         <span>Hỗ trợ đặt vé</span>
     </button>
 
-    <div id="chatbot-panel" class="@(ViewBag.HideMobileDock == true ? "no-mobile-dock" : "")" role="dialog" aria-label="Hỗ trợ đặt vé CinemaHub">
+    <div id="chatbot-panel" inert class="@(ViewBag.HideMobileDock == true ? "no-mobile-dock" : "")" role="dialog" aria-label="Hỗ trợ đặt vé CinemaHub">
         <div class="chatbot-sheet-handle d-md-none" aria-hidden="true">
             <span></span>
         </div>
@@ -576,8 +576,8 @@
                     <span class="chatbot-online-dot"></span>
                 </div>
                 <div class="chatbot-status-container">
-                    <h5 class="chatbot-name">Hỗ Trợ Đặt Vé CinemaHub</h5>
-                    <span class="chatbot-status">Trực tuyến &bull; Tư vấn phim &amp; lịch chiếu</span>
+                    <h5 class="chatbot-name">Hỗ trợ CinemaHub</h5>
+                    <span class="chatbot-status">Tìm phim và lịch chiếu</span>
                 </div>
             </div>
             <div class="chatbot-header-actions">
@@ -613,7 +613,7 @@
                 <input type="text"
                        id="chatbot-input"
                        class="chatbot-input"
-                       placeholder="Nhập tên phim, rạp hoặc câu hỏi..."
+                       placeholder="Tên phim, rạp hoặc câu hỏi"
                        autocomplete="off" />
                 <button id="chatbot-send-btn" type="button" class="chatbot-send-btn" title="Gửi tin nhắn" aria-label="Gửi tin nhắn">
                     <i class="bi bi-send-fill"></i>
