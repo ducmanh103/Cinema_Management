@@ -72,6 +72,13 @@
     {
         <partial name="_QuickBooking" model="Model" />
     }
+    else
+    {
+        <div class="week-empty">
+            <span>Chưa có suất còn vé trong 7 ngày tới.</span>
+            <a asp-controller="Showtimes" asp-action="Index">Xem lịch 14 ngày →</a>
+        </div>
+    }
     <section class="home-films" data-catalog data-limit="@(Model.NowShowing.Count > 0 ? 10 : 5)" id="catalogSection">
         <div class="catalog-bar">
             <div class="film-tabs" role="group" aria-label="Lọc phim">

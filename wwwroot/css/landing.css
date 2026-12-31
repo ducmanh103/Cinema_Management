@@ -112,3 +112,5 @@
     .marquee-slide:not([hidden]) .marquee-content{animation:reel-in .26s ease-out}
     @keyframes reel-in{from{opacity:.3;transform:translateY(6px)}}
 }
+.week-empty{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:12px 18px;border:1px solid var(--rule);border-radius:10px;background:#1d1d22;font-size:14px}
+.home-wrap .week-empty a{color:#ff939b;text-decoration:underline;padding:10px 0}

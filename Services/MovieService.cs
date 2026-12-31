@@ -26,6 +26,8 @@ namespace CinemaManagement.Services
                 return cached;
 
             var now = VietnamTime.Now;
+            var bookableIds = ShowtimeService.Bookable(_context.Showtimes, now, now, now.Date.AddDays(14))
+                .Select(s => s.MovieId);
             var movies = await _context.Movies
                 .AsNoTracking()
                 .Select(m => new MovieDto
@@ -41,7 +43,7 @@ namespace CinemaManagement.Services
                     AgeRating = m.AgeRating,
                     Status = m.Status,
                     Genres = m.MovieGenres.Select(mg => mg.Genre != null ? mg.Genre.GenreName : "").ToList(),
-                    HasShowtimes = m.Showtimes.Any(s => s.Room.IsActive && s.Room.Theater.IsActive && s.StartTime > now),
+                    HasShowtimes = bookableIds.Contains(m.MovieId),
                     AverageRating = m.Reviews.Where(r => !r.IsHidden).Average(r => (double?)r.Rating),
                     BookedTicketCount = m.Showtimes.SelectMany(s => s.Tickets).Count(t => t.Status == "Booked")
                 })

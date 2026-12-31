@@ -1,4 +1,7 @@
 using System.Net;
+using System.Text.Json;
+using CinemaManagement.Helpers;
+using Microsoft.Extensions.Caching.Memory;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using CinemaManagement.Data;
@@ -126,6 +129,31 @@ try
     using var b = Client();
     using var staff = Client();
     using var admin = Client();
+    var tomorrow = VietnamTime.Today.AddDays(1);
+    var session = await db.Showtimes.AsNoTracking().Where(s => s.StartTime >= tomorrow)
+        .OrderBy(s => s.StartTime).ThenBy(s => s.ShowtimeId)
+        .Select(s => new { s.MovieId, s.ShowtimeId, s.Room.TheaterId, s.StartTime }).FirstAsync();
+    var home = await a.GetStringAsync("/");
+    var data = Regex.Match(home, """id="quickData"[^>]*>([^<]+)</script>""");
+    Check(data.Success && home.Contains("marquee-session"), "Quick booking on the home page");
+    using (var choices = JsonDocument.Parse(data.Groups[1].Value))
+    {
+        var dates = choices.RootElement.GetProperty(session.MovieId.ToString()).EnumerateArray()
+            .Single(t => t.GetProperty("id").GetInt32() == session.TheaterId)
+            .GetProperty("dates").EnumerateArray();
+        var times = dates.Single(d => d.GetProperty("date").GetString() == session.StartTime.ToString("dd/MM/yyyy"))
+            .GetProperty("times").EnumerateArray();
+        Check(times.Any(t => t.GetProperty("id").GetInt32() == session.ShowtimeId), "Quick booking uses the actual session");
+    }
+    var schedule = await a.GetStringAsync($"/Showtimes?movieId={session.MovieId}&theaterId={session.TheaterId}&date={session.StartTime:yyyy-MM-dd}");
+    Check(schedule.Contains($"/Booking/SelectSeat/{session.ShowtimeId}\"")
+        && schedule.Contains("aria-current=\"date\""), "Selected cinema and day");
+    var details = await a.GetStringAsync($"/Movies/Details/{session.MovieId}");
+    Check(details.Contains("id=\"filmSessions\"") && details.Contains("/Booking/SelectSeat/")
+        && !details.Contains("IMDb"), "Film sessions and viewer ratings");
+    Check((await a.GetStringAsync("/Home/Theaters")).Contains($"/Showtimes?theaterId={session.TheaterId}"),
+        "Cinema directory links to its schedule");
+
     const string wallet = "/Booking/MyTickets";
     const string image = "/Booking/QrCode?code=CH-WEB-TEST";
     const string resume = "/Payment/ResumePendingPayment";
@@ -143,7 +171,9 @@ try
     Check(order.Status == "Pending" && order.UserId == owner.UserId, "Q1 unchanged");
     Check(Denied(await a.GetAsync("/Admin/Pos")), "Q2 customer");
     await Login(staff, "operator1", true);
-    Check((await staff.GetAsync("/Admin/Pos")).IsSuccessStatusCode && Denied(await staff.GetAsync("/Admin/AuditLogs")),
+    var pos = await staff.GetStringAsync("/Admin/Pos");
+    Check(pos.Contains("src=\"https://cdn.jsdelivr.net/npm/@microsoft/signalr@"), "SignalR browser script URL");
+    Check(Denied(await staff.GetAsync("/Admin/AuditLogs")),
         "Q2 staff");
     await Login(admin, "admin", true);
     Check((await admin.GetAsync("/Admin/AuditLogs")).IsSuccessStatusCode, "Q2 admin");
@@ -166,6 +196,18 @@ try
     Check(order.TicketEmailSentAt.HasValue, "Delivery persisted");
     Check((await admin.GetAsync("/Admin/Revenue")).IsSuccessStatusCode, "Revenue report with paid tickets");
     Check((await admin.GetAsync("/Admin/CheckIn")).IsSuccessStatusCode, "Check-in page");
+    // Only the disposable database is used here. Empty calendars must not advertise tickets.
+    await db.Rooms.ExecuteUpdateAsync(set => set.SetProperty(r => r.IsActive, false));
+    var cache = scope.ServiceProvider.GetRequiredService<IMemoryCache>();
+    cache.Remove("cinema.public.week");
+    cache.Remove("cinema_all_movies_v1");
+    var empty = await a.GetStringAsync("/");
+    Check(empty.Contains("week-empty") && !empty.Contains("quickData") && !empty.Contains("marquee-session")
+        && !empty.Contains("class=\"value-shows\""), "No quick booking or prices without available seats");
+    Check(!(await a.GetStringAsync("/Movies")).Contains("/Showtimes?movieId="), "No inactive sessions on cards");
+    Check((await a.GetStringAsync("/Showtimes")).Contains("guide-empty"), "Schedule empty state");
+    Console.WriteLine("[PASS] Quick booking, film and cinema schedules, unavailable sessions");
+
     var logs = Directory.GetFiles(work.FullName, "*.log", SearchOption.AllDirectories);
     Check(logs.Length > 0, "D1 log created");
     foreach (var path in logs)

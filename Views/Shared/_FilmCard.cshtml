@@ -18,7 +18,7 @@
         }
     </div>
     <h3><a asp-controller="Movies" asp-action="Details" asp-route-id="@Model.MovieId" title="@Model.Title">@Model.Title</a></h3>
-    <p>@Model.Duration phút @if (Model.Status == "Coming Soon" && Model.ReleaseDate.HasValue)
+    <p>@Model.Duration phút @if (Model.Status == "Coming Soon" && Model.ReleaseDate >= VietnamTime.Today)
         { <span>· @Model.ReleaseDate.Value.ToString("dd/MM")</span> }
         else if (Model.Genres.Count > 0) { <span>· @Model.Genres[0]</span> }
     </p>
