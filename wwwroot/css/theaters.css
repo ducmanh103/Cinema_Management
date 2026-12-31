@@ -1,0 +1,15 @@
+.venue-directory .catalog-filters{width:min(100%,360px)}
+.venue-directory .catalog-filters input{font-size:16px}
+.venue-count,.venue p,.venue small{color:var(--smoke);font-size:14px}
+.venue-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(425px,100%),1fr));gap:16px;align-items:start}
+.venue{min-width:0;overflow-wrap:anywhere;padding:clamp(16px,2.4vw,30px);background:#1a1a1f;border:1px solid var(--rule);border-radius:14px}
+.venue h2{font-size:clamp(21px,1.7vw,26px);font-weight:700;margin:8px 0}
+.venue-city{font-weight:600;font-size:14px;color:#ff767b}
+.venue-actions,.venue details a{display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:14px}
+.venue-actions{flex-wrap:wrap;margin:18px 0;padding-top:18px;border-top:1px solid var(--rule)}
+.venue-actions strong{color:#ffda8c}
+.venue summary{cursor:pointer;font-size:14px;font-weight:600;line-height:1.5;padding:12px 0}
+.venue details a{color:var(--paper);text-decoration:none;padding:12px 0;border-top:1px solid var(--rule)}
+.venue details a:hover,.venue summary:hover{color:#ff8686}
+.venue details strong{flex:none;text-align:right}
+.venue small{display:block;font-size:13px;font-weight:400;margin-top:4px}

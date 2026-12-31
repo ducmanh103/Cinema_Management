@@ -28,9 +28,8 @@ namespace CinemaManagement.Controllers
             _cache = cache;
         }
 
-        public async Task<IActionResult> Index()
+        private async Task<List<ShowtimeDto>> UpcomingWeekAsync()
         {
-            var films = await _movieService.GetAllMoviesAsync();
             var now = VietnamTime.Now;
             var end = now.Date.AddDays(7);
             var shows = await _cache.GetOrCreateAsync("cinema.public.week", async entry =>
@@ -39,7 +38,13 @@ namespace CinemaManagement.Controllers
                 entry.Size = 1;
                 return await _showtimes.GetBookableAsync(now, end);
             });
-            var upcoming = shows!.Where(s => s.StartTime > now).ToList();
+            return shows!.Where(s => s.StartTime > now && s.StartTime < end).ToList();
+        }
+
+        public async Task<IActionResult> Index()
+        {
+            var films = await _movieService.GetAllMoviesAsync();
+            var upcoming = await UpcomingWeekAsync();
             var onSale = upcoming.Select(s => s.MovieId).ToHashSet();
             var current = films.Where(m => m.Status == "Now Showing").ToList();
             var soon = films.Where(m => m.Status == "Coming Soon").ToList();
@@ -74,54 +79,18 @@ namespace CinemaManagement.Controllers
 
         public async Task<IActionResult> Theaters()
         {
-            ViewData["Title"] = "Hệ thống Rạp";
-
-            var today = CinemaManagement.Helpers.VietnamTime.Today;
-            var now = CinemaManagement.Helpers.VietnamTime.Now;
-            var tomorrow = today.AddDays(1);
-
-            var theaters = await _context.Theaters
-                .AsNoTracking()
-                .Where(t => t.IsActive)
-                .Select(t => new
+            var theaters = await _context.Theaters.AsNoTracking()
+                .Where(t => t.IsActive).OrderBy(t => t.City).ThenBy(t => t.TheaterName)
+                .Select(t => new TheaterCardDto
                 {
-                    t.TheaterId,
-                    t.TheaterName,
-                    t.Address,
-                    t.City,
-                    t.Tier,
-                    t.BasePrice,
+                    TheaterId = t.TheaterId, TheaterName = t.TheaterName, Address = t.Address, City = t.City,
                     RoomTypes = t.Rooms.Where(r => r.IsActive).Select(r => r.RoomType).Distinct().ToList(),
-                    RoomCount  = t.Rooms.Count(r => r.IsActive),
-                    SeatCount  = t.Rooms.Where(r => r.IsActive).Sum(r => (int?)r.SeatCount) ?? 0,
-                    // Suất chiếu hôm nay
-                    ShowtimesToday = t.Rooms
-                        .SelectMany(r => r.Showtimes)
-                        .Count(s => s.StartTime >= today && s.StartTime < tomorrow),
-                    // Số phim đang chiếu tại rạp này (7 ngày tới)
-                    MoviesNow = t.Rooms
-                        .SelectMany(r => r.Showtimes)
-                        .Where(s => s.StartTime >= now && s.StartTime <= tomorrow.AddDays(6))
-                        .Select(s => s.MovieId)
-                        .Distinct()
-                        .Count(),
-                    // Suất chiếu sắp tới gần nhất (để hiện "Suất chiếu tiếp theo")
-                    NextShowtime = t.Rooms
-                        .SelectMany(r => r.Showtimes)
-                        .Where(s => s.StartTime >= now)
-                        .OrderBy(s => s.StartTime)
-                        .Select(s => (DateTime?)s.StartTime)
-                        .FirstOrDefault()
-                })
-                .OrderBy(t => t.TheaterId)
-                .ToListAsync();
-
-            // Tổng số suất chiếu & phim trên toàn hệ thống
-            ViewBag.TotalShowtimesToday = theaters.Sum(t => t.ShowtimesToday);
-            ViewBag.TotalMovies         = theaters.Sum(t => t.MoviesNow);
-            ViewBag.TotalTheaters       = theaters.Count;
-            ViewBag.TotalSeats          = theaters.Sum(t => t.SeatCount);
-
+                    RoomCount = t.Rooms.Count(r => r.IsActive),
+                    SeatCount = t.Rooms.Where(r => r.IsActive).Sum(r => r.Seats.Count(s => s.Status == StatusConstants.SeatStatus.Active))
+                }).ToListAsync();
+            var week = (await UpcomingWeekAsync()).ToLookup(s => s.TheaterId);
+            foreach (var theater in theaters)
+                theater.Sessions = week[theater.TheaterId].ToList();
             return View(theaters);
         }
 

@@ -353,5 +353,7 @@ namespace CinemaManagement.Models.ViewModels
         public int MoviesNow { get; set; }
         public int ShowtimesToday { get; set; }
         public DateTime? NextShowtime { get; set; }
+        public List<string> RoomTypes { get; set; } = [];
+        public List<ShowtimeDto> Sessions { get; set; } = [];
     }
 }
